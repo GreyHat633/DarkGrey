@@ -260,7 +260,7 @@ public class ComponentBoneSplasher
             world.playSoundAtEntity(player, "random.explode", 1.0F, 0.8F + world.rand.nextFloat() * 0.4F);
 
             // Visuals
-            spawnParticles((WorldServer) world, player, lookH);
+            spawnParticles((WorldServer) world, player);
         }
 
         return true; // cancel sword melee
@@ -274,61 +274,12 @@ public class ComponentBoneSplasher
         return (float) (this.maxDamage + (this.minDamage - this.maxDamage) * t);
     }
 
-    private void spawnParticles(WorldServer world, EntityPlayer player, Vec3 lookH) {
-        int count = 30;
-
-        Item ammoItem = GameRegistry.findItem("dark_grey", this.ammoItemId);
-        String pName = "iconcrack_352"; // default bone
-        if (ammoItem != null) {
-            pName = "iconcrack_" + Item.getIdFromItem(ammoItem);
-        }
-
-        Vec3 look = player.getLookVec();
-
-        for (int i = 0; i < count; i++) {
-            // Randomize angle within fanAngleDegrees (yaw) and pitch spread
-            double rYaw = Math.toRadians(player.rotationYaw + (world.rand.nextDouble() - 0.5) * this.fanAngleDegrees);
-            double rPitch = Math.toRadians(player.rotationPitch + (world.rand.nextDouble() - 0.5) * 12.0);
-
-            double dirX = -Math.sin(rYaw) * Math.cos(rPitch);
-            double dirY = -Math.sin(rPitch);
-            double dirZ = Math.cos(rYaw) * Math.cos(rPitch);
-
-            // Muzzle spawn position slightly in front of player
-            double px = player.posX + look.xCoord * 0.6 + (world.rand.nextDouble() - 0.5) * 0.1;
-            double py = player.posY + player.getEyeHeight()
-                - 0.15
-                + look.yCoord * 0.6
-                + (world.rand.nextDouble() - 0.5) * 0.1;
-            double pz = player.posZ + look.zCoord * 0.6 + (world.rand.nextDouble() - 0.5) * 0.1;
-
-            // Speed of shrapnel shooting forward
-            double speed = 0.6 + world.rand.nextDouble() * 0.6; // 0.6 to 1.2 blocks/tick
-
-            // Note: count = 0 forces Minecraft client to interpret (dirX, dirY, dirZ) * speed as exact velocity vector!
-            world.func_147487_a(pName, px, py, pz, 0, dirX, dirY, dirZ, speed);
-        }
-
-        // Spawn smoke particles in the AOE cone
-        int smokeCount = 30;
-        for (int i = 0; i < smokeCount; i++) {
-            double angleOffset = (world.rand.nextDouble() - 0.5) * Math.toRadians(this.fanAngleDegrees);
-            double dist = world.rand.nextDouble() * this.range;
-            double cos = Math.cos(angleOffset);
-            double sin = Math.sin(angleOffset);
-            double dirX = lookH.xCoord * cos - lookH.zCoord * sin;
-            double dirZ = lookH.xCoord * sin + lookH.zCoord * cos;
-
-            double px = player.posX + dirX * dist;
-            double py = player.posY + player.getEyeHeight()
-                - 0.2
-                + (world.rand.nextDouble() - 0.5) * this.verticalHalfHeight;
-            double pz = player.posZ + dirZ * dist;
-
-            world.func_147487_a("largesmoke", px, py, pz, 1, 0, 0.05, 0, 0);
-        }
+    private void spawnParticles(WorldServer world, EntityPlayer player) {
+        Item ammo = GameRegistry.findItem("dark_grey", ammoItemId);
+        com.greyhat.dark_grey.network.WeaponBurstMessage.shards(world, player.posX,
+            player.posY + player.getEyeHeight(), player.posZ, player.rotationYaw, player.rotationPitch,
+            fanAngleDegrees, (float) range, (float) verticalHalfHeight, ammo == null ? 352 : Item.getIdFromItem(ammo));
     }
-
     @Override
     public void addTooltipLines(ItemStack stack, EntityPlayer player, List tooltipLines, boolean showAdvanced) {
         tooltipLines.add(EnumChatFormatting.GOLD + "伤害：" + (int) minDamage + "-" + (int) maxDamage);

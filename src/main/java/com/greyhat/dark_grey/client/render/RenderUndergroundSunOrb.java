@@ -6,26 +6,26 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
 
 import com.greyhat.dark_grey.DarkGrey;
+import com.greyhat.dark_grey.entity.EntityUndergroundSunOrb;
 
 public class RenderUndergroundSunOrb extends Render {
 
     private static final ResourceLocation ORB_TEXTURE = new ResourceLocation(
         DarkGrey.MODID,
-        "textures/items/underground_sun.png");
+        "textures/entity/underground_sun_eye.png");
 
     @Override
     public void doRender(Entity entity, double x, double y, double z, float entityYaw, float partialTicks) {
-        if (!(entity instanceof com.greyhat.dark_grey.entity.EntityUndergroundSunOrb)) return;
-        com.greyhat.dark_grey.entity.EntityUndergroundSunOrb orb = (com.greyhat.dark_grey.entity.EntityUndergroundSunOrb) entity;
+        if (!(entity instanceof EntityUndergroundSunOrb)) return;
+        EntityUndergroundSunOrb orb = (EntityUndergroundSunOrb) entity;
 
         double renderX = x;
         double renderY = y + 0.3D;
         double renderZ = z;
 
-        if (orb.getOrbState() == com.greyhat.dark_grey.entity.EntityUndergroundSunOrb.STATE_FOLLOWING) {
+        if (orb.getOrbState() == EntityUndergroundSunOrb.STATE_FOLLOWING) {
             Entity owner = orb.getOwnerEntity();
             if (owner != null) {
                 long time = orb.worldObj.getTotalWorldTime();
@@ -45,42 +45,43 @@ public class RenderUndergroundSunOrb extends Render {
             }
         }
 
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT
+            | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
         GL11.glPushMatrix();
-        GL11.glTranslated(renderX, renderY, renderZ);
+        try {
+            GL11.glTranslated(renderX, renderY, renderZ);
+            GL11.glRotatef(180 - renderManager.playerViewY, 0, 1, 0);
+            GL11.glRotatef(-renderManager.playerViewX, 1, 0, 0);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glDepthMask(false);
+            bindEntityTexture(entity);
+            // 眼睛始终保持水平。外围金焰随呼吸起伏，瞳孔使用普通透明度混合保留暗部。
+            double pulse = Math.sin((entity.ticksExisted + partialTicks) * 0.16);
+            double half = orb.getOrbState() == EntityUndergroundSunOrb.STATE_FLYING ? 0.39 : 0.34;
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+            sprite(half * (1.16 + 0.04 * pulse), 0xFFAD46, (int) (66 + 16 * pulse));
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            sprite(half, 0xFFFFFF, 255);
+        } finally {
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+    }
 
-        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-
-        float scale = 0.5F;
-        GL11.glScalef(scale, scale, scale);
-
-        this.bindEntityTexture(entity);
-
-        Tessellator tessellator = Tessellator.instance;
-
-        // Billboard rotation
-        GL11.glRotatef(180.0F - this.renderManager.playerViewY, 0.0F, 1.0F, 0.0F);
-        GL11.glRotatef(-this.renderManager.playerViewX, 1.0F, 0.0F, 0.0F);
-
-        GL11.glDisable(GL11.GL_LIGHTING);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE);
-
-        long time = entity.worldObj.getTotalWorldTime();
-        float rotation = (time + partialTicks) * 5.0F;
-        GL11.glRotatef(rotation, 0.0F, 0.0F, 1.0F);
-
-        tessellator.startDrawingQuads();
-        tessellator.setNormal(0.0F, 1.0F, 0.0F);
-        tessellator.addVertexWithUV(-0.5D, -0.5D, 0.0D, 0.0D, 1.0D);
-        tessellator.addVertexWithUV(0.5D, -0.5D, 0.0D, 1.0D, 1.0D);
-        tessellator.addVertexWithUV(0.5D, 0.5D, 0.0D, 1.0D, 0.0D);
-        tessellator.addVertexWithUV(-0.5D, 0.5D, 0.0D, 0.0D, 0.0D);
-        tessellator.draw();
-
-        GL11.glEnable(GL11.GL_LIGHTING);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
-        GL11.glPopMatrix();
+    private static void sprite(double r, int color, int alpha) {
+        Tessellator m = Tessellator.instance;
+        m.startDrawingQuads();
+        m.setBrightness(0xF000F0);
+        m.setColorRGBA_I(color, alpha);
+        m.addVertexWithUV(-r, -r, 0, 0, 1);
+        m.addVertexWithUV(r, -r, 0, 1, 1);
+        m.addVertexWithUV(r, r, 0, 1, 0);
+        m.addVertexWithUV(-r, r, 0, 0, 0);
+        m.draw();
     }
 
     @Override

@@ -114,24 +114,14 @@ public class ComponentSupernovaSet implements ISetComponent, IHasTooltip {
 
                 float bulletDamage = weaponAttackDamage > 0 ? weaponAttackDamage * 1.25f : rawDamage * 1.25f;
 
-                // Spawn left and right star bullets
-                com.greyhat.dark_grey.entity.EntityStarBullet bullet1 = new com.greyhat.dark_grey.entity.EntityStarBullet(
-                    attacker.worldObj,
-                    attacker,
-                    target,
-                    bulletDamage,
-                    isHeavyStrikeReady);
-                bullet1.setPosition(attacker.posX - 1.0, attacker.posY + attacker.getEyeHeight(), attacker.posZ);
-                attacker.worldObj.spawnEntityInWorld(bullet1);
-
-                com.greyhat.dark_grey.entity.EntityStarBullet bullet2 = new com.greyhat.dark_grey.entity.EntityStarBullet(
-                    attacker.worldObj,
-                    attacker,
-                    target,
-                    bulletDamage,
-                    isHeavyStrikeReady);
-                bullet2.setPosition(attacker.posX + 1.0, attacker.posY + attacker.getEyeHeight(), attacker.posZ);
-                attacker.worldObj.spawnEntityInWorld(bullet2);
+                // One star from each visible orbit. Only the original hit triggers this pair.
+                for (int side = 0; side < 2; side++) {
+                    com.greyhat.dark_grey.entity.EntityStarBullet bullet =
+                        new com.greyhat.dark_grey.entity.EntityStarBullet(
+                            attacker.worldObj, attacker, target, bulletDamage, isHeavyStrikeReady);
+                    bullet.launchFromOrbit(attacker, side);
+                    attacker.worldObj.spawnEntityInWorld(bullet);
+                }
             }
 
             if (source.isProjectile() || source.isMagicDamage() || source.isExplosion()) {

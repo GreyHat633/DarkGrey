@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
+import com.greyhat.dark_grey.entity.ItanisGuidance;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -18,7 +18,7 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
 import com.google.gson.JsonObject;
-import com.greyhat.dark_grey.api.CombatTargeting;
+
 import com.greyhat.dark_grey.api.CooldownHelper;
 import com.greyhat.dark_grey.api.IRPGComponent;
 import com.greyhat.dark_grey.api.RPGItemDataManager;
@@ -232,8 +232,10 @@ public class ComponentItanis
         player.addPotionEffect(new PotionEffect(Potion.resistance.id, 10, 1, true));
 
         // Spawn floating arrow every 20 ticks (1s) up to 10 max
-        if (chargeTicks > 0 && chargeTicks <= maxChargeTicks && chargeTicks % formationIntervalTicks == 0) {
-            List<EntityItanisArrow> existingHovering = getPlayerHoveringArrows(world, player);
+        if (chargeTicks <= 0 || chargeTicks > maxChargeTicks
+            || (chargeTicks % formationIntervalTicks != 0 && chargeTicks % 20 != 0)) return;
+        List<EntityItanisArrow> existingHovering = getPlayerHoveringArrows(world, player);
+        if (chargeTicks % formationIntervalTicks == 0) {
             if (existingHovering.size() < 10) {
                 int slot = existingHovering.size();
                 float baseDmg = getBaseDamage(stack);
@@ -243,7 +245,8 @@ public class ComponentItanis
                 configureArrow(arrow);
                 arrow.setFormationSlot(slot);
                 arrow.setFormationTotal(slot + 1);
-                world.spawnEntityInWorld(arrow);
+                if (slot > 0) arrow.shareGuidance(existingHovering.get(0).guidance());
+                if (!world.spawnEntityInWorld(arrow)) return;
 
                 // Update total count on existing hovering arrows
                 int newTotal = slot + 1;
@@ -251,6 +254,7 @@ public class ComponentItanis
                     existing.setFormationTotal(newTotal);
                 }
 
+                existingHovering.add(arrow);
                 world.playSoundEffect(player.posX, player.posY, player.posZ, "random.orb", 0.5F, 1.2F + slot * 0.05F);
             }
         }
@@ -258,7 +262,6 @@ public class ComponentItanis
         // Chat message every 1 second (20 ticks)
         if (chargeTicks > 0 && chargeTicks <= maxChargeTicks && chargeTicks % 20 == 0) {
             int seconds = chargeTicks / 20;
-            List<EntityItanisArrow> existingHovering = getPlayerHoveringArrows(world, player);
             int currentHovering = existingHovering.size();
             int maxHovering = 10;
 
@@ -288,18 +291,15 @@ public class ComponentItanis
             configureArrow(mainArrow);
             Vec3 look = player.getLookVec();
             mainArrow.motionX = look.xCoord * 3.0D;
-            mainArrow.motionY = look.yCoord * 3.5D;
+            mainArrow.motionY = look.yCoord * 3.0D;
             mainArrow.motionZ = look.zCoord * 3.0D;
             world.spawnEntityInWorld(mainArrow);
 
-            // Search available nearby targets to distribute extra arrows
-            List<EntityLivingBase> nearbyTargets = searchNearbyTargets(world, player, targetRange);
-
-            // 3 Independent bonus arrow checks
-            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier1, bonusChance1, nearbyTargets, 0);
-            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier2, bonusChance2, nearbyTargets, 1);
-            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier3, bonusChance3, nearbyTargets, 2);
-
+            // Main and bonus arrows share a snapshot but test their own flight paths.
+            ItanisGuidance volley = mainArrow.guidance();
+            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier1, bonusChance1, volley);
+            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier2, bonusChance2, volley);
+            spawnBonusArrowIfRolled(world, player, baseDmg * bonusMultiplier3, bonusChance3, volley);
             world.playSoundEffect(player.posX, player.posY, player.posZ, "random.bow", 1.0F, 1.0F);
         } else {
             if (charge >= maxChargeTicks) {
@@ -329,7 +329,7 @@ public class ComponentItanis
     }
 
     private void spawnBonusArrowIfRolled(World world, EntityPlayer player, float damage, float chance,
-        List<EntityLivingBase> targets, int targetIndex) {
+        ItanisGuidance volley) {
         if (rand.nextFloat() < chance) {
             EntityItanisArrow bonusArrow = new EntityItanisArrow(world, player, damage, ArrowState.LAUNCHED);
             configureArrow(bonusArrow);
@@ -344,29 +344,10 @@ public class ComponentItanis
             bonusArrow.motionY = (look.yCoord + spreadY) * 2.8D;
             bonusArrow.motionZ = (look.zCoord + spreadZ) * 2.8D;
 
-            if (targets != null && !targets.isEmpty()) {
-                EntityLivingBase assignedTarget = targets.get(targetIndex % targets.size());
-                bonusArrow.setTargetEntityId(assignedTarget.getEntityId());
-            }
-
+            bonusArrow.shareGuidance(volley);
+            bonusArrow.setFormationSlot(-2);
             world.spawnEntityInWorld(bonusArrow);
         }
-    }
-
-    private List<EntityLivingBase> searchNearbyTargets(World world, EntityPlayer owner, double range) {
-        AxisAlignedBB box = owner.boundingBox.expand(range, range, range);
-        @SuppressWarnings("unchecked")
-        List<Entity> list = world.getEntitiesWithinAABBExcludingEntity(owner, box);
-        List<EntityLivingBase> validTargets = new ArrayList<>();
-        for (Entity e : list) {
-            if (e instanceof EntityLivingBase && e.isEntityAlive()) {
-                EntityLivingBase living = (EntityLivingBase) e;
-                if (CombatTargeting.canDamage(owner, living, false)) {
-                    validTargets.add(living);
-                }
-            }
-        }
-        return validTargets;
     }
 
     @SuppressWarnings("unchecked")
@@ -409,7 +390,7 @@ public class ComponentItanis
             .getBoolean("ItanisChargeMode");
 
         tooltipLines.add(EnumChatFormatting.GOLD + "基础伤害：" + (int) baseDmg);
-        tooltipLines.add(EnumChatFormatting.AQUA + "所有箭矢自动追踪");
+        tooltipLines.add(EnumChatFormatting.AQUA + "所有箭矢自动追踪，优先锁定准星附近的目标");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.YELLOW + "左键：切换普通/蓄力模式");
         tooltipLines.add("");

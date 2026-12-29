@@ -24,6 +24,9 @@ public class CommonProxy {
     public void spawnParticle(net.minecraft.world.World world, String particleName, double x, double y, double z,
         double velX, double velY, double velZ) {}
 
+    public void spawnPenanceParticle(net.minecraft.world.World world, double x, double y, double z,
+        double vx, double vy, double vz, boolean spark) {}
+
     public void init(FMLInitializationEvent event) {}
 
     public void postInit(FMLPostInitializationEvent event) {}
@@ -128,21 +131,54 @@ public class CommonProxy {
             16,
             cpw.mods.fml.relauncher.Side.SERVER);
         DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.PenancePreviewMessage.Handler.class,
+            com.greyhat.dark_grey.network.PenancePreviewMessage.class,
+            17,
+            cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.KingdomStatusMessage.Handler.class,
+            com.greyhat.dark_grey.network.KingdomStatusMessage.class,
+            18,
+            cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.KingdomDashMessage.Handler.class,
+            com.greyhat.dark_grey.network.KingdomDashMessage.class,
+            19,
+            cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.KingdomChargeMessage.Handler.class,
+            com.greyhat.dark_grey.network.KingdomChargeMessage.class,
+            20,
+            cpw.mods.fml.relauncher.Side.SERVER);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.WeaponBurstMessage.Handler.class,
+            com.greyhat.dark_grey.network.WeaponBurstMessage.class,
+            21,
+            cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
             com.greyhat.dark_grey.network.MeteorImpactHandler.class,
             com.greyhat.dark_grey.network.MeteorImpactMessage.class,
-            17,
+            22,
             cpw.mods.fml.relauncher.Side.SERVER);
         DarkGrey.NETWORK.registerMessage(
             com.greyhat.dark_grey.network.SolarRayCastSyncMessage.Handler.class,
             com.greyhat.dark_grey.network.SolarRayCastSyncMessage.class,
-            18,
+            23,
             cpw.mods.fml.relauncher.Side.CLIENT);
         DarkGrey.NETWORK.registerMessage(
             com.greyhat.dark_grey.network.SolarRayPulseMessage.Handler.class,
             com.greyhat.dark_grey.network.SolarRayPulseMessage.class,
-            19,
+            24,
             cpw.mods.fml.relauncher.Side.CLIENT);
     }
+
+    public void scheduleWeaponBurst(com.greyhat.dark_grey.network.WeaponBurstMessage message) {}
+
+    public void scheduleKingdomDash(com.greyhat.dark_grey.network.KingdomDashMessage message) {}
+
+    public void scheduleKingdomStatus(com.greyhat.dark_grey.network.KingdomStatusMessage message) {}
+
+    public void schedulePenancePreview(com.greyhat.dark_grey.network.PenancePreviewMessage message) {}
 
     public void scheduleConfigApply(String json) {}
 

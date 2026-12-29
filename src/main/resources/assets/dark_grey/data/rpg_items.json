@@ -188,9 +188,10 @@
         {
           "name": "圆环之理",
           "params": {
-            "damage": 150.0,
-            "charge": 100,
-            "arrowCount": 30
+            "charge": 200,
+            "rainDamage": 1500.0,
+            "rainRadius": 25.0,
+            "rainSeconds": 5
           }
         }
       ],
@@ -891,6 +892,162 @@
             "fieldScorchApplyChance": 0.4,
             "fieldScorchStacks": 1,
             "fieldScorchStableDurationTicks": 30
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "eternal_punishment",
+      "type": "剑",
+      "displayName": {
+        "zh_CN": "永罚大剑",
+        "en_US": "Greatsword of Eternal Penance"
+      },
+      "texture": "dark_grey:eternal_punishment",
+      "durability": 0,
+      "damage": 225,
+      "components": [
+        {
+          "name": "永罚",
+          "params": {
+            "chargeTicks": 30,
+            "riseHeight": 5,
+            "range": 12,
+            "diveTicks": 5,
+            "impactRadius": 2,
+            "impactMultiplier": 5.5,
+            "spikeRadius": 5,
+            "spikeMultiplier": 1.25,
+            "spikeTicks": 20,
+            "cooldownTicks": 100
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "ash_and_black",
+      "type": "剑",
+      "displayName": {
+        "zh_CN": "灰与黑之国",
+        "en_US": "Kingdom of Ash and Black"
+      },
+      "texture": "dark_grey:ash_and_black",
+      "durability": 0,
+      "damage": 328,
+      "components": [
+        {
+          "name": "灰与黑之国",
+          "params": {
+            "waveMultiplier": 1.0,
+            "waveLength": 5,
+            "waveWidth": 3,
+            "waveRange": 20,
+            "waveSpeed": 1.6,
+            "chargeTicks": 100,
+            "chargedLength": 15,
+            "chargedWidth": 9,
+            "chargedRange": 30,
+            "chargedMultiplier": 12.5,
+            "resistanceLevels": 3,
+            "resistanceTicks": 200,
+            "guardTicks": 10,
+            "guardCooldownTicks": 160,
+            "comboHits": 15,
+            "comboGapTicks": 40,
+            "riftWindowTicks": 80,
+            "dashRange": 8,
+            "dashMultiplier": 2.35,
+            "dashCooldownTicks": 8,
+            "swingTicks": 6,
+            "burstMultiplier": 20.0
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "nuclear_martyr",
+      "type": "法杖",
+      "displayName": {
+        "zh_CN": "核子殉道者",
+        "en_US": "Nuclear Martyr"
+      },
+      "texture": "dark_grey:nuclear_martyr",
+      "durability": 0,
+      "damage": 0,
+      "components": [
+        {
+          "name": "核子殉道者",
+          "params": {
+            "chargeTicks": 100,
+            "healthMultiplier": 20.0,
+            "damageCap": 10000.0,
+            "blastRadius": 25.0
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "helium_flash",
+      "type": "镰刀",
+      "displayName": {
+        "zh_CN": "氦闪",
+        "en_US": "Helium Flash"
+      },
+      "texture": "dark_grey:helium_flash",
+      "durability": 0,
+      "damage": 100,
+      "components": [
+        {
+          "name": "氦闪",
+          "params": {
+            "swingTicks": 24,
+            "animationTicks": 18,
+            "dustLength": 12,
+            "delayTicks": 10,
+            "stepTicks": 2,
+            "dustRadius": 1.15,
+            "dustMultiplier": 2.25,
+            "boostedMultiplier": 3.75,
+            "spreadDegrees": 15,
+            "boostTicks": 200,
+            "cooldownTicks": 500,
+            "sunChance": 0.35,
+            "sunDiameter": 3,
+            "sunDamage": 350,
+            "sunRadius": 3,
+            "sunSpeed": 1.15,
+            "sunRange": 30
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "mantle_collapse",
+      "type": "剑",
+      "displayName": {
+        "zh_CN": "地幔崩坏",
+        "en_US": "Mantle Collapse"
+      },
+      "texture": "dark_grey:mantle_collapse",
+      "durability": 0,
+      "damage": 300,
+      "components": [
+        {
+          "name": "地幔崩坏",
+          "params": {
+            "swingTicks": 30,
+            "intervalTicks": 40,
+            "radius": 10,
+            "speed": 2,
+            "multiplier": 1,
+            "launchWindowTicks": 200,
+            "immunityTicks": 400,
+            "strengthTicks": 200
           }
         }
       ],

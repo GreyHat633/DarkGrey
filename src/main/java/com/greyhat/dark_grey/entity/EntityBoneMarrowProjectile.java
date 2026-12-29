@@ -113,22 +113,7 @@ public class EntityBoneMarrowProjectile extends EntityThrowable {
                 2.0F,
                 0.8F + this.rand.nextFloat() * 0.4F);
 
-            if (this.worldObj instanceof net.minecraft.world.WorldServer) {
-                net.minecraft.world.WorldServer ws = (net.minecraft.world.WorldServer) this.worldObj;
-
-                // Huge explosion core
-                ws.func_147487_a("hugeexplosion", this.posX, this.posY, this.posZ, 2, 0.5, 0.5, 0.5, 0.0);
-
-                // Large explosions surrounding
-                ws.func_147487_a("largeexplode", this.posX, this.posY, this.posZ, 15, 1.5, 1.5, 1.5, 0.0);
-
-                // Flames
-                ws.func_147487_a("flame", this.posX, this.posY, this.posZ, 50, 1.5, 1.5, 1.5, 0.1);
-
-                // Bone fragments
-                ws.func_147487_a("iconcrack_352", this.posX, this.posY, this.posZ, 30, 1.0, 1.0, 1.0, 0.2);
-            }
-
+            com.greyhat.dark_grey.network.WeaponBurstMessage.bone(worldObj, posX, posY, posZ);
             this.setDead();
         }
     }

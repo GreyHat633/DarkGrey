@@ -71,7 +71,8 @@ public class RPGCoreEventHandler {
         if (event.entity.worldObj.isRemote) {
             return;
         }
-        if (RPGDamageSources.isFoolsHangingDamage(event.source)) {
+        if (RPGDamageSources.isFoolsHangingDamage(event.source)
+            || event.source instanceof com.greyhat.dark_grey.combat.MartyrCast.BlastDamage) {
             return;
         }
 
@@ -200,7 +201,8 @@ public class RPGCoreEventHandler {
         if (event.entity.worldObj.isRemote || event.isCanceled()) {
             return;
         }
-        if (RPGDamageSources.isFoolsHangingDamage(event.source)) {
+        if (RPGDamageSources.isFoolsHangingDamage(event.source)
+            || event.source instanceof com.greyhat.dark_grey.combat.MartyrCast.BlastDamage) {
             return;
         }
 

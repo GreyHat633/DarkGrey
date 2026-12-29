@@ -95,7 +95,7 @@ message.shattered_bone_staff.cast_cancelled=碎骨权杖施法已中断
 item.bone_cannon.name=骸骨大炮
 item.dark_grey_bone_cannon.name=骸骨大炮
 
-death.attack.dark_grey.wolfsbane_roulette=%1$s ���Ƕ�M271�Ķ���˹�����п���������
+death.attack.dark_grey.wolfsbane_roulette=%1$s ���Ƕ�M271�Ķ���˹�����п���������
 
 mark.dark_grey.positive_polarity.name=正极
 mark.dark_grey.negative_polarity.name=负极
@@ -103,5 +103,23 @@ mark.dark_grey.negative_polarity.name=负极
 item.dark_grey:helios_blast_gun.name=赫利俄斯爆破枪
 
 item.dark_grey.meteor.name=陨星
+item.dark_grey:eternal_punishment.name=永罚大剑
+item.dark_grey:ash_and_black.name=灰与黑之国
+mark.dark_grey.ash_scar.name=灰之剑痕
+mark.dark_grey.ash_scar.description=无限大撕裂命中叠加，满五层时爆发并清空。
+
+item.dark_grey:nuclear_martyr.name=核子殉道者
+death.attack.dark_grey.nuclear_martyr=%1$s 引爆了核子殉道者。
+death.attack.dark_grey.nuclear_martyr.player=%1$s 在与 %2$s 的战斗中引爆了核子殉道者。
+death.attack.nuclear_martyr=%1$s 被 %2$s 的核子殉道者吞没了。
+
+item.dark_grey:helium_flash.name=氦闪
+entity.dark_grey.helium_flash.name=氦闪星云
+death.attack.helium_dust=%1$s 被 %2$s 的氦闪星云吞没了。
+death.attack.red_sun_fireball=%1$s 被 %2$s 的太阳火球熔化了。
+
+item.dark_grey:mantle_collapse.name=地幔崩坏
+entity.dark_grey.mantle_wave.name=地幔震波
+death.attack.mantle_wave=%1$s 被 %2$s 的地震波震碎了。
 
 item.dark_grey.flamegold_flask.name=焰金瓶

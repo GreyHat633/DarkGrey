@@ -10,7 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
+
 
 import com.google.gson.JsonObject;
 import com.greyhat.dark_grey.api.GunMagazineHelper;
@@ -178,29 +178,8 @@ public class ComponentWolfsbaneM271
                             new net.minecraft.util.ChatComponentText(
                                 EnumChatFormatting.DARK_RED + "【狼毒M271】死神降临！厄运之枪对准了你..."));
                         world.playSoundAtEntity(player, "ambient.weather.thunder", 2.0F, 0.5F);
-                        if (world instanceof WorldServer) {
-                            ((WorldServer) world).func_147487_a(
-                                "largeexplode",
-                                player.posX,
-                                player.posY + 1,
-                                player.posZ,
-                                20,
-                                1.0,
-                                2.0,
-                                1.0,
-                                0.0);
-                            ((WorldServer) world).func_147487_a(
-                                "flame",
-                                player.posX,
-                                player.posY + 1,
-                                player.posZ,
-                                50,
-                                0.5,
-                                2.0,
-                                0.5,
-                                0.1);
-                        }
-
+                        com.greyhat.dark_grey.network.WeaponBurstMessage.wolf(world,
+                            player.posX, player.posY + 1, player.posZ);
                         if (player instanceof EntityPlayerMP) {
                             AbsoluteDeathService.requestAbsoluteDeath(
                                 (EntityPlayerMP) player,

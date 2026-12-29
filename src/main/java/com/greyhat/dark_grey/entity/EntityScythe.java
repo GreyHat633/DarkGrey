@@ -31,42 +31,30 @@ public class EntityScythe extends Entity {
     public EntityScythe(final World worldIn, final EntityLivingBase owner) {
         super(worldIn);
         this.owner = owner;
+        this.dataWatcher.updateObject(20, Integer.valueOf(owner.getEntityId()));
         this.setSize(1.0f, 1.0f);
         this.setPosition(owner.posX, owner.posY + owner.getEyeHeight() / 2.0f, owner.posZ);
     }
 
-    protected void entityInit() {}
+    protected void entityInit() {
+        this.dataWatcher.addObject(20, Integer.valueOf(-1));
+        this.ignoreFrustumCheck = true;
+    }
+
+    public EntityLivingBase getSweepOwner() {
+        if (this.owner == null && this.worldObj.isRemote) {
+            Entity e = this.worldObj.getEntityByID(this.dataWatcher.getWatchableObjectInt(20));
+            if (e instanceof EntityLivingBase) this.owner = (EntityLivingBase) e;
+        }
+        return this.owner;
+    }
 
     public void onUpdate() {
         super.onUpdate();
         if (this.owner != null && !this.owner.isDead) {
             this.setPosition(this.owner.posX, this.owner.posY + this.owner.getEyeHeight() / 2.0f, this.owner.posZ);
         }
-        if (this.worldObj.isRemote) {
-            net.minecraft.entity.player.EntityPlayer viewer = this.worldObj.getClosestPlayerToEntity(this, 64.0D);
-            if (viewer != null) {
-                final float current_angle = this.ticksExisted / 20.0f * 3.1415927f * 2.0f;
-                final double base_radius = SWEEP_RADIUS;
-                int maxParticles = (int) (60 * com.greyhat.dark_grey.common.Config.particleDensity);
-                for (int i = 0; i < maxParticles; ++i) {
-                    final float angle_offset = current_angle - i * 0.08f;
-                    final double radius = base_radius + (Math.random() - 0.5) * 1.5;
-                    final double px = this.posX + Math.sin(angle_offset) * radius;
-                    final double pz = this.posZ + Math.cos(angle_offset) * radius;
-                    final double py = this.posY + (Math.random() - 0.5) * 1.5;
-
-                    this.worldObj.spawnParticle("reddust", px, py, pz, 0.0, 0.0, 0.0);
-
-                    if (i % 2 == 0) {
-                        this.worldObj.spawnParticle("largesmoke", px, py, pz, 0.0, 0.0, 0.0);
-                    }
-
-                    if (i % 3 == 0) {
-                        this.worldObj.spawnParticle("magicCrit", px, py, pz, 0.0, 0.0, 0.0);
-                    }
-                }
-            }
-        }
+        // All motes and blade afterimages are drawn as one local sweep, not particle entities.
         if (!this.worldObj.isRemote) {
             if (this.owner == null || this.owner.isDead || this.owner.worldObj != this.worldObj) {
                 this.setDead();

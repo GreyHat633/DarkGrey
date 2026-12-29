@@ -29,6 +29,7 @@ public class EntityHydrothermalVent extends Entity {
     public EntityHydrothermalVent(World world) {
         super(world);
         this.setSize(1.5F, 1.0F);
+        this.ignoreFrustumCheck = true; // The visible plume reaches far above the collision box.
     }
 
     public void setOwner(EntityPlayer player) {
@@ -63,47 +64,17 @@ public class EntityHydrothermalVent extends Entity {
         }
 
         if (this.worldObj.isRemote) {
-            // Client side logic
-            int ticks = this.ticksExisted;
-            int h = getWaterHeight();
-            if (ticks < 10) {
-                // Pre-eruption bubbling
-                if (this.worldObj.rand.nextInt(4) == 0) {
-                    double px = this.posX + (this.worldObj.rand.nextDouble() - 0.5) * 1.2;
-                    double py = this.posY + 0.1;
-                    double pz = this.posZ + (this.worldObj.rand.nextDouble() - 0.5) * 1.2;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "cloud", px, py, pz, 0, 0.05, 0);
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "bubble", px, py, pz, 0, 0.1, 0);
-                }
-            } else if (ticks == 10) {
-                // Eruption burst
-                spawnSteamRing(1.0F);
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "largeexplode", this.posX, this.posY + 0.5, this.posZ, 0, 0, 0);
-                for (int i = 0; i < 30; i++) {
-                    double px = this.posX + (this.worldObj.rand.nextDouble() - 0.5) * 1.5;
-                    double py = this.posY + this.worldObj.rand.nextDouble() * h;
-                    double pz = this.posZ + (this.worldObj.rand.nextDouble() - 0.5) * 1.5;
-                    
-                    double mx = (this.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    double my = 0.5 + this.worldObj.rand.nextDouble();
-                    double mz = (this.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "splash", px, py, pz, mx, my, mz);
-                    if (i % 4 == 0) {
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "magicCrit", px, py, pz, mx * 1.5, my * 1.5, mz * 1.5);
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "cloud", px, this.posY + h, pz, mx * 0.5, 0.2, mz * 0.5);
-                    }
-                }
-            } else if (ticks > 10 && ticks <= 20) {
-                // Decaying spray
-                spawnSteamRing((20.0F - ticks) / 10.0F);
-                int amount = (20 - ticks);
-                for (int i = 0; i < amount; i++) {
-                    double px = this.posX + (this.worldObj.rand.nextDouble() - 0.5) * 1.2;
-                    double pz = this.posZ + (this.worldObj.rand.nextDouble() - 0.5) * 1.2;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "splash", px, this.posY + this.worldObj.rand.nextDouble() * h, pz, 0, 0.3 + this.worldObj.rand.nextDouble() * 0.5, 0);
-                    if (i % 4 == 0) {
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(this.worldObj, "cloud", px, this.posY + h - this.worldObj.rand.nextDouble(), pz, 0, 0.1, 0);
+            // The jet, foam and droplets share the renderer's batch. Only soft steam needs particles.
+            if (ticksExisted >= 10 && ticksExisted < 17 && worldObj.getClosestPlayerToEntity(this, 32) != null) {
+                int h = getWaterHeight();
+                if (h > 0) {
+                    double angle = ticksExisted * 2.4 + getEntityId();
+                    for (int i = 0; i < 2; i++, angle += Math.PI) {
+                        double dx = Math.cos(angle), dz = Math.sin(angle);
+                        worldObj.spawnParticle("cloud", posX + dx * .42, posY + .12, posZ + dz * .42,
+                            dx * .09, .055, dz * .09);
+                        if (ticksExisted >= 12) worldObj.spawnParticle("cloud",
+                            posX + dx * .54, posY + h - .3, posZ + dz * .54, dx * .06, .04, dz * .06);
                     }
                 }
             }
@@ -117,32 +88,6 @@ public class EntityHydrothermalVent extends Entity {
             if (this.ticksExisted >= 20) {
                 this.setDead();
             }
-        }
-    }
-
-    /** Steam vents outward from the base while the water droplets are erupting. */
-    private void spawnSteamRing(float intensity) {
-        int count = 12; // Reduced for 50% density
-        for (int i = 0; i < count; i++) {
-            double angle = (Math.PI * 2.0 * i) / count + this.worldObj.rand.nextDouble() * 0.1;
-            double radius = 0.4 + this.worldObj.rand.nextDouble() * 0.2;
-            double px = this.posX + Math.cos(angle) * radius;
-            double py = this.posY + 0.1 + this.worldObj.rand.nextDouble() * 0.1;
-            double pz = this.posZ + Math.sin(angle) * radius;
-            
-            // Blast outward horizontally
-            double outward = (0.2 + this.worldObj.rand.nextDouble() * 0.15) * intensity;
-            double vy = (0.02 + this.worldObj.rand.nextDouble() * 0.03) * intensity;
-            
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                this.worldObj,
-                "cloud",
-                px,
-                py,
-                pz,
-                Math.cos(angle) * outward,
-                vy,
-                Math.sin(angle) * outward);
         }
     }
 

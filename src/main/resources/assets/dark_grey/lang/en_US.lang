@@ -26,9 +26,9 @@ tooltip.erebus.cooldown=Cooldown: %s seconds
 tooltip.erebus.chance_five=%s%% chance to apply %s stacks of poison
 tooltip.erebus.chance_two=%s%% chance to apply %s stacks of poison
 tooltip.erebus.chance_base=%s%% chance to apply %s stack of poison
-message.erebus.cast=?5[Erebus] Curse radius %s; applied %s poison stacks.
-message.erebus.reset=?5[Erebus] Curse domain has contracted, radius reset to %s
-message.erebus.cooldown=?5[Erebus] Skill is on cooldown, please wait %s seconds.
+message.erebus.cast=§5[Erebus] Curse radius %s; applied %s poison stacks.
+message.erebus.reset=§5[Erebus] Curse domain has contracted, radius reset to %s
+message.erebus.cooldown=§5[Erebus] Skill is on cooldown, please wait %s seconds.
 message.erebus.mark_unavailable=Erebus could not find mark type: %s
 
 item.dark_grey:corruption_bomb.name=Corruption Bomb
@@ -82,4 +82,23 @@ item.bone_cannon.name=Bone Cannon
 item.dark_grey_bone_cannon.name=Bone Cannon
 
 item.dark_grey:helios_blast_gun.name=Helios Blast Gun
+item.dark_grey:eternal_punishment.name=Greatsword of Eternal Penance
+item.dark_grey:ash_and_black.name=Kingdom of Ash and Black
+mark.dark_grey.ash_scar.name=Ashen Sword Scar
+mark.dark_grey.ash_scar.description=Infinite Rift applies a scar. Five stacks burst and are consumed.
+
+item.dark_grey:nuclear_martyr.name=Nuclear Martyr
+death.attack.dark_grey.nuclear_martyr=%1$s detonated Nuclear Martyr.
+death.attack.dark_grey.nuclear_martyr.player=%1$s detonated Nuclear Martyr while fighting %2$s.
+death.attack.nuclear_martyr=%1$s was consumed by %2$s's Nuclear Martyr.
+
+item.dark_grey:helium_flash.name=Helium Flash
+entity.dark_grey.helium_flash.name=Helium Nebula
+death.attack.helium_dust=%1$s was engulfed by %2$s's Helium Flash.
+death.attack.red_sun_fireball=%1$s was melted by %2$s's solar flare.
+
+item.dark_grey:mantle_collapse.name=Mantle Collapse
+entity.dark_grey.mantle_wave.name=Mantle Wave
+death.attack.mantle_wave=%1$s was shattered by %2$s's seismic wave.
+
 item.dark_grey.flamegold_flask.name=Flamegold Flask

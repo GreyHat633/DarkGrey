@@ -1,203 +1,102 @@
 package com.greyhat.dark_grey.client.render;
 
-import net.minecraft.client.renderer.Tessellator;
+import static com.greyhat.dark_grey.client.render.AstralFx.*;
+
 import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.MathHelper;
-
 import org.lwjgl.opengl.GL11;
 
-import com.greyhat.dark_grey.DarkGrey;
 import com.greyhat.dark_grey.entity.EntityHydrothermalVent;
-import java.util.Random;
 
 public class RenderHydrothermalVent extends Render {
-
-    private static final ResourceLocation WARNING_TEXTURE = new ResourceLocation(
-        DarkGrey.MODID,
-        "textures/particles/solar_ray_circle.png");
-    private static final ResourceLocation WATER_TEXTURE = new ResourceLocation(
-        "textures/blocks/water_flow.png");
-    private static final ResourceLocation DROPLET_TEXTURE = new ResourceLocation(
-        "textures/blocks/water_still.png");
-
     @Override
-    public void doRender(Entity entity, double x, double y, double z, float entityYaw, float partialTicks) {
-        if (!(entity instanceof EntityHydrothermalVent)) return;
-        EntityHydrothermalVent vent = (EntityHydrothermalVent) entity;
-
-        float exactTicks = vent.ticksExisted + partialTicks;
-        float h = (float) vent.getWaterHeight();
-
-        GL11.glPushMatrix();
-        GL11.glTranslated(x, y + 0.05, z);
-        
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glDisable(GL11.GL_LIGHTING);
-        GL11.glDepthMask(false);
-        GL11.glDisable(GL11.GL_CULL_FACE);
-
-        Tessellator tessellator = Tessellator.instance;
-
-        // 1. Warning Runes (Ticks 0-10)
-        if (exactTicks < 10.0F) {
-            float alpha = 0.5F + 0.3F * MathHelper.sin(exactTicks * 0.8F);
-            this.bindTexture(WARNING_TEXTURE);
-            
-            // Outer Rune (Orange-Red heat)
-            GL11.glPushMatrix();
-            GL11.glRotatef(90.0F, 1.0F, 0.0F, 0.0F);
-            GL11.glRotatef(exactTicks * 5.0F, 0.0F, 0.0F, 1.0F);
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(1.0F, 0.18F, 0.02F, alpha);
-            drawFlatQuad(tessellator, 0.85F);
-            tessellator.draw();
-            GL11.glPopMatrix();
-
-            // Inner Rune (Gold, reverse spin)
-            GL11.glPushMatrix();
-            GL11.glRotatef(90.0F, 1.0F, 0.0F, 0.0F);
-            GL11.glRotatef(-exactTicks * 8.0F, 0.0F, 0.0F, 1.0F);
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(1.0F, 0.65F, 0.08F, alpha * 0.9F);
-            drawFlatQuad(tessellator, 0.55F);
-            tessellator.draw();
-            GL11.glPopMatrix();
-        } 
-        
-        // 2. Eruption Simulation (Ticks 10-20)
-        if (exactTicks >= 10.0F && exactTicks <= 20.0F) {
-            float t = exactTicks - 10.0F; // 0.0 to 10.0
-            float coreAlpha = 1.0F;
-            if (t > 5.0F) coreAlpha = 1.0F - ((t - 5.0F) / 5.0F); // Fade out last 5 ticks
-
-            // --- A. Main Flared Fountain Core ---
-            this.bindTexture(WATER_TEXTURE);
-            float vOffsetUp = -t * 0.4F;
-            float vOffsetDown = t * 0.2F;
-            
-            // Draw a bottom steam/heat glow
-            GL11.glPushMatrix();
-            GL11.glRotatef(90.0F, 1.0F, 0.0F, 0.0F);
-            this.bindTexture(WARNING_TEXTURE);
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(1.0F, 0.48F, 0.16F, coreAlpha * 0.28F);
-            drawFlatQuad(tessellator, 0.9F);
-            tessellator.draw();
-            GL11.glPopMatrix();
-
-            // Inner Core Cylinder (Clean bright cyan, NO texture to avoid grayscale darkening)
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(0.8F, 0.95F, 1.0F, coreAlpha * 0.6F);
-            drawFlowingCylinder(tessellator, 0.45F, 0.45F + (h * 0.05F), h, 0, 16);
-            tessellator.draw();
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-            
-            // Outer Water Layer (Vibrant Minecraft water blue)
-            this.bindTexture(WATER_TEXTURE);
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(0.2F, 0.6F, 1.0F, coreAlpha * 0.45F);
-            drawFlowingCylinder(tessellator, 0.65F, 0.95F + (h * 0.15F), h, vOffsetDown, 16);
-            tessellator.draw();
-
-            // --- B. Parabolic Droplets & Crown Splash ---
-            this.bindTexture(DROPLET_TEXTURE);
-            Random rand = new Random(entity.getEntityId());
-            float viewY = this.renderManager.playerViewY;
-            float viewX = this.renderManager.playerViewX;
-            
-            // Pre-calculate to reduce matrix operations
-            tessellator.startDrawingQuads();
-            tessellator.setColorRGBA_F(0.4F, 0.8F, 1.0F, coreAlpha * 0.9F);
-            
-            for (int i = 0; i < 40; i++) {
-                float vX = (rand.nextFloat() - 0.5F) * 1.2F;
-                float vZ = (rand.nextFloat() - 0.5F) * 1.2F;
-                float vY = 0.8F + rand.nextFloat() * 1.5F;
-                float gravity = 0.18F;
-                
-                float dropX = vX * t;
-                float dropY = vY * t - 0.5F * gravity * t * t;
-                float dropZ = vZ * t;
-                
-                if (dropY < 0.0F) continue; // Hit ground
-                
-                // Crown Splash Logic (Hit ceiling)
-                if (dropY >= h) {
-                    float excess = dropY - h;
-                    dropY = h - excess * 0.3F; // Bounce down slightly
-                    dropX += vX * excess * 1.5F; // Spread rapidly horizontal
-                    dropZ += vZ * excess * 1.5F;
-                }
-                
-                // Draw BillBoard droplet (Clear bright arc/drops)
-                float dropSize = 0.04F + rand.nextFloat() * 0.06F;
-                
-                float minX = dropX - dropSize;
-                float maxX = dropX + dropSize;
-                float minZ = dropZ - dropSize;
-                float maxZ = dropZ + dropSize;
-                
-                // Horizontal Quad
-                tessellator.addVertexWithUV(minX, dropY, minZ, 0, 0);
-                tessellator.addVertexWithUV(maxX, dropY, minZ, 1, 0);
-                tessellator.addVertexWithUV(maxX, dropY, maxZ, 1, 1);
-                tessellator.addVertexWithUV(minX, dropY, maxZ, 0, 1);
-                
-                // Vertical Quad (Cross)
-                tessellator.addVertexWithUV(dropX, dropY - dropSize, minZ, 0, 0);
-                tessellator.addVertexWithUV(dropX, dropY - dropSize, maxZ, 1, 0);
-                tessellator.addVertexWithUV(dropX, dropY + dropSize, maxZ, 1, 1);
-                tessellator.addVertexWithUV(dropX, dropY + dropSize, minZ, 0, 1);
+    public void doRender(Entity entity, double x, double y, double z, float yaw, float pt) {
+        double time = entity.ticksExisted + pt;
+        double h = Math.max(0, ((EntityHydrothermalVent)entity).getWaterHeight() - .06);
+        if (time >= 20 || h <= 0) return;
+        boolean near = x*x+y*y+z*z < 32*32;
+        push(x,y+.04,z);
+        try {
+            GL11.glRotatef(-90,1,0,0);
+            double alpha = ease(time/3) * ease((20-time)/5);
+            double heat = ease(time/10);
+            double t = time-10;
+            begin();
+            ring(0,0,0,.1,.98,32,0xff5815,.46*alpha,0);
+            ring(0,0,.01,.93,1,32,0xff8e30,alpha,.15*alpha);
+            ring(0,0,.01,.79,.815,32,0x7beafa,alpha,.6*alpha);
+            for (int i=0;i<12;i++) {
+                double rad = .9 - .43*heat, a = TAU*i/12 + .045*time;
+                kite(rad*Math.cos(a),rad*Math.sin(a),.023,a,.055+.12*heat,.043,0xffda77,alpha);
             }
-            tessellator.draw();
+            double ripple = (time*.18)%1;
+            ring(0,0,.03,ripple*.85,.06+ripple*.85,24,0xacfaff,alpha*(1-ripple),0);
+            if (t >= 0) {
+                double front = ease(t/2.5);
+                double top = h * front * (.7+.3*ease((10-t)/5));
+                double r = .36+.15*front;
+                double edge = ease(t/5);
+                ring(0,0,.02,.66+edge,.87+edge,32,0x83e9ff,alpha*(1-edge),0);
+                tube(0,0,top,.21,r,12,0xabffff,.39*alpha,.08*alpha);
+                ring(0,0,top,0,r*1.75,20,0xacfaff,alpha*.64,0);
+                T.draw();
+                GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
+                begin();
+                // Narrow throat, widening turbulent plume and a scalloped crown.
+                int layers = near ? 9 : 5, sides = near ? 14 : 8;
+                for (int j=0;j<layers;j++) {
+                    double f=j/(double)layers,g=(j+1.)/layers;
+                    for (int k=0;k<sides;k++) {
+                        double a=k*TAU/sides,b=(k+1)*TAU/sides;
+                        water(f,a,t,top,alpha);
+                        water(f,b,t,top,alpha);
+                        water(g,b,t,top,alpha);
+                        water(g,a,t,top,alpha);
+                    }
+                }
+                for (int i=0;i<(near?36:14);i++) {
+                    double a = i*2.39996 + entity.getEntityId();
+                    double c=Math.cos(a),s=Math.sin(a);
+                    double f=(t*.23+i*.373)%1;
+                    double spread=.28+.39*f*f+.12*Math.sin(a*3);
+                    double loc=top*f;
+                    double v=.06+.24*(i%5)/4.;
+                    color(0xb3faff,alpha*.76);
+                    double u=spread*c,w=spread*s;
+                    v(u-.046*s,w+.046*c,loc);
+                    v(u+.046*s,w-.046*c,loc);
+                    v(u+.02*s,w-.02*c,Math.min(top,loc+v));
+                    v(u-.02*s,w+.02*c,Math.min(top,loc+v));
+                    double age = (t-1.45-(i%7)*.45)/6.4;
+                    if (age < 0 || age > 1) continue;
+                    double d=.38+age*(1.08+.45*Math.cos(a*4));
+                    double zDrop=Math.max(.04,Math.min(h,h*(.78+.21*Math.sin(Math.PI*age)) - age*age*3));
+                    double size=.04+.044*(i%3);
+                    color(i%2==0?0xeaffff:0x56dbff,alpha*(1-age*age));
+                    u=c*d; w=s*d;
+                    v(u-size*s,w+size*c,zDrop);
+                    v(u,w,Math.min(h,zDrop+size*1.36));
+                    v(u+size*s,w-size*c,zDrop);
+                    v(u,w,Math.max(.01,zDrop-size*1.85));
+                    kite(u,w,zDrop,a,size,.65*size,0xe4ffff,alpha*(1-age));
+                }
+            }
+            T.draw();
+        } finally {
+            pop();
         }
-
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GL11.glDepthMask(true);
-        GL11.glEnable(GL11.GL_LIGHTING);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glPopMatrix();
     }
 
-    private void drawFlatQuad(Tessellator tessellator, float radius) {
-        tessellator.addVertexWithUV(-radius, -radius, 0, 0, 0);
-        tessellator.addVertexWithUV(radius, -radius, 0, 1, 0);
-        tessellator.addVertexWithUV(radius, radius, 0, 1, 1);
-        tessellator.addVertexWithUV(-radius, radius, 0, 0, 1);
-    }
-
-    private void drawFlowingCylinder(Tessellator tessellator, float radiusBottom, float radiusTop, float h, float vOffset, int segments) {
-        double angleStep = (Math.PI * 2) / segments;
-        for (int i = 0; i < segments; i++) {
-            double angle1 = i * angleStep;
-            double angle2 = (i + 1) * angleStep;
-
-            float x1_B = radiusBottom * (float)Math.cos(angle1);
-            float z1_B = radiusBottom * (float)Math.sin(angle1);
-            float x2_B = radiusBottom * (float)Math.cos(angle2);
-            float z2_B = radiusBottom * (float)Math.sin(angle2);
-
-            float x1_T = radiusTop * (float)Math.cos(angle1);
-            float z1_T = radiusTop * (float)Math.sin(angle1);
-            float x2_T = radiusTop * (float)Math.cos(angle2);
-            float z2_T = radiusTop * (float)Math.sin(angle2);
-
-            double u1 = (double) i / segments;
-            double u2 = (double) (i + 1) / segments;
-
-            tessellator.addVertexWithUV(x1_B, 0, z1_B, u1, h + vOffset);
-            tessellator.addVertexWithUV(x2_B, 0, z2_B, u2, h + vOffset);
-            tessellator.addVertexWithUV(x2_T, h, z2_T, u2, 0 + vOffset);
-            tessellator.addVertexWithUV(x1_T, h, z1_T, u1, 0 + vOffset);
-        }
+    private static void water(double f,double a,double t,double top,double alpha) {
+        double wave = Math.sin(a*3+f*6-t*.65);
+        double r = .43-.15*Math.sin(f*Math.PI)+.33*f*f + wave*.087;
+        double foam = Math.sin(5*a+f*15-2.7*t);
+        double h = f*top*(1-(.08+.08*wave)*f*f*f);
+        color(f>.82?0xb9faff:foam>.5?0x71e8ff:0x138cd4, (.35+.14*foam)*alpha);
+        v(r*Math.cos(a),r*Math.sin(a),h);
     }
 
     @Override
-    protected ResourceLocation getEntityTexture(Entity entity) {
-        return WATER_TEXTURE;
-    }
+    protected ResourceLocation getEntityTexture(Entity e) { return null; }
 }

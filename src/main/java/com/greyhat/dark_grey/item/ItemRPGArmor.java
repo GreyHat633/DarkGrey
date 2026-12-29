@@ -200,6 +200,16 @@ public class ItemRPGArmor extends ItemArmor implements IRPGItemContainer {
         return this.hitHandlers;
     }
 
+    @Override
+    @SideOnly(Side.CLIENT)
+    public net.minecraft.client.model.ModelBiped getArmorModel(net.minecraft.entity.EntityLivingBase wearer,
+        ItemStack stack, int slot) {
+        if (rpgItemId.startsWith("supernova_") && slot >= 0 && slot < 4) {
+            return com.greyhat.dark_grey.client.render.SupernovaArmorModel.forSlot(slot);
+        }
+        return super.getArmorModel(wearer, stack, slot);
+    }
+
     public String getArmorTexture(final ItemStack stack, final Entity entity, final int slot, final String type) {
         final RPGItemDataManager.ItemConfig config = RPGItemDataManager.getInstance()
             .getConfig(this.rpgItemId);

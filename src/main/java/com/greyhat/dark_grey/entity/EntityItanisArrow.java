@@ -1,7 +1,7 @@
 package com.greyhat.dark_grey.entity;
 
 import java.util.HashSet;
-import java.util.List;
+
 import java.util.Set;
 
 import net.minecraft.entity.Entity;
@@ -10,7 +10,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityThrowable;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.AxisAlignedBB;
+
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
@@ -53,9 +53,24 @@ public class EntityItanisArrow extends EntityThrowable {
     private static final int DW_SLOT = 21;
     private static final int DW_TARGET = 22;
     private static final int DW_OWNER = 23;
+    private static final int DW_TOTAL = 24;
 
     private float customDamage = 300.0F;
-    private int formationSlot = 0;
+    private int formationSlot = -1; // main shot -1, bonus -2, floating battery 0..9
+    private ItanisGuidance guidance;
+
+    public ItanisGuidance guidance() {
+        if (guidance == null) guidance = new ItanisGuidance();
+        return guidance;
+    }
+
+    public void shareGuidance(ItanisGuidance other) {
+        guidance = other;
+    }
+
+    boolean alreadyHit(EntityLivingBase e) {
+        return hitEntityIds.contains(e.getEntityId());
+    }
     private int formationTotal = 1;
     private long formationId = 0L;
     private int hoverRemainTicks = 100; // Retention time after stopping bow use
@@ -74,6 +89,7 @@ public class EntityItanisArrow extends EntityThrowable {
         this.setSize(0.5F, 0.5F);
         this.customDamage = damage;
         this.setState(state);
+        if (state == ArrowState.HOVERING) motionX = motionY = motionZ = 0;
         this.dataWatcher.updateObject(DW_OWNER, shooter.getEntityId());
     }
 
@@ -81,9 +97,10 @@ public class EntityItanisArrow extends EntityThrowable {
     protected void entityInit() {
         super.entityInit();
         this.dataWatcher.addObject(DW_STATE, (byte) ArrowState.LAUNCHED.getId());
-        this.dataWatcher.addObject(DW_SLOT, (byte) 0);
+        this.dataWatcher.addObject(DW_SLOT, (byte) -1);
         this.dataWatcher.addObject(DW_TARGET, 0);
         this.dataWatcher.addObject(DW_OWNER, 0);
+        this.dataWatcher.addObject(DW_TOTAL, (byte)1);
     }
 
     public ArrowState getArrowState() {
@@ -135,7 +152,16 @@ public class EntityItanisArrow extends EntityThrowable {
     }
 
     public void setFormationTotal(int total) {
-        this.formationTotal = Math.max(1, total);
+        this.formationTotal = Math.min(10, Math.max(1, total));
+        dataWatcher.updateObject(DW_TOTAL, (byte)formationTotal);
+    }
+
+    public int getFormationTotal() {
+        return dataWatcher.getWatchableObjectByte(DW_TOTAL);
+    }
+
+    public static double formationSide(int slot, int total) {
+        return total > 1 ? Math.min(1,2.0*Math.max(0,slot)/(total-1)-1) : 0;
     }
 
     public void setFormationId(long formationId) {
@@ -196,7 +222,7 @@ public class EntityItanisArrow extends EntityThrowable {
         }
 
         if (this.worldObj.isRemote) {
-            spawnVisualParticles(state);
+            recordFlight(state);
         }
     }
 
@@ -217,7 +243,7 @@ public class EntityItanisArrow extends EntityThrowable {
                 if (player.isUsingItem() && held != null && held.getItem() instanceof IRPGItemContainer) {
                     IRPGItemContainer container = (IRPGItemContainer) held.getItem();
                     if ("itanis".equals(container.getRpgItemId())) {
-                        isOwnerCharging = true;
+                        isOwnerCharging = isOwnerUsingBow && held.hasTagCompound() && held.getTagCompound().getBoolean("ItanisChargeMode");
                     }
                 }
             }
@@ -232,10 +258,11 @@ public class EntityItanisArrow extends EntityThrowable {
 
                 // Target search every 4 ticks
                 if (this.ticksExisted % 4 == 0) {
-                    EntityLivingBase target = searchTarget(owner, this.targetRange);
+                    EntityLivingBase target = guidance().select(this, owner, targetRange, true);
                     if (target != null) {
                         setTargetEntityId(target.getEntityId());
                         setState(ArrowState.LAUNCHED);
+                        steer(target, false, true);
                         this.worldObj.playSoundEffect(this.posX, this.posY, this.posZ, "random.bow", 0.8F, 1.5F);
                         return;
                     }
@@ -243,31 +270,12 @@ public class EntityItanisArrow extends EntityThrowable {
             }
 
             // Calculate formation slot position relative to owner
-            Vec3 look = owner.getLookVec();
-            Vec3 horizLook = Vec3.createVectorHelper(look.xCoord, 0, look.zCoord);
-            if (horizLook.lengthVector() < 0.01D) {
-                horizLook = Vec3.createVectorHelper(0, 0, 1);
-            } else {
-                horizLook = horizLook.normalize();
-            }
-
-            Vec3 up = Vec3.createVectorHelper(0, 1, 0);
-            Vec3 right = horizLook.crossProduct(up)
-                .normalize();
-
-            // Arc arrangement behind/above player's head/shoulders
-            int total = Math.max(1, formationTotal);
-            double arcStep = total > 1 ? 2.4D / (total - 1) : 0;
-            double offsetR = -1.2D + formationSlot * arcStep; // Left to right arc [-1.2, +1.2]
-            double offsetUp = 1.2D + Math.sin((formationSlot / (double) total) * Math.PI) * 0.4D; // Slight vertical
-                                                                                                  // curve
-            double offsetBack = -0.4D;
-
-            double targetX = owner.posX + right.xCoord * offsetR + horizLook.xCoord * offsetBack;
-            double targetY = owner.posY + owner.getEyeHeight() + offsetUp;
-            double targetZ = owner.posZ + right.zCoord * offsetR + horizLook.zCoord * offsetBack;
-
-            // Smooth interpolation to target position
+            double yaw = Math.toRadians(owner.rotationYaw);
+            double side = formationSide(formationSlot, formationTotal);
+            double back = .56 + .35 * side * side;
+            double targetX = owner.posX - Math.cos(yaw) * side * 2.05 + Math.sin(yaw) * back;
+            double targetY = owner.posY + owner.getEyeHeight() + 1.72 - .91 * side * side;
+            double targetZ = owner.posZ - Math.sin(yaw) * side * 2.05 - Math.cos(yaw) * back;
             this.posX += (targetX - this.posX) * 0.3D;
             this.posY += (targetY - this.posY) * 0.3D;
             this.posZ += (targetZ - this.posZ) * 0.3D;
@@ -285,102 +293,50 @@ public class EntityItanisArrow extends EntityThrowable {
     private void updateHomingState(ArrowState state) {
         if (this.worldObj.isRemote) return;
 
-        EntityLivingBase target = null;
-        int targetId = getTargetEntityId();
-        if (targetId > 0) {
-            Entity e = this.worldObj.getEntityByID(targetId);
-            if (e instanceof EntityLivingBase && e.isEntityAlive()) {
-                target = (EntityLivingBase) e;
-            }
-        }
-
         EntityLivingBase owner = getThrower();
-        if (target == null && this.ticksExisted % 4 == 0 && owner != null) {
-            target = searchTarget(owner, this.targetRange);
-            if (target != null) {
-                setTargetEntityId(target.getEntityId());
-            }
+        if (owner == null) return;
+        int id = getTargetEntityId();
+        Entity locked = id == 0 ? null : worldObj.getEntityByID(id);
+        EntityLivingBase target = locked instanceof EntityLivingBase ? (EntityLivingBase) locked : null;
+        if (target != null && (!ItanisGuidance.valid(this, owner, target,
+            boundingBox.expand(targetRange, targetRange, targetRange))
+            || (launchedTicks % 3 == 0 && !ItanisGuidance.clear(this, target)))) target = null;
+        if (target == null && (id != 0 || launchedTicks % 4 == 1)) {
+            target = guidance().select(this, owner, targetRange, launchedTicks == 1);
         }
-
-        if (target != null) {
-            double targetX = target.posX;
-            double targetY = target.posY + target.height * 0.5D;
-            double targetZ = target.posZ;
-
-            Vec3 desiredDir = Vec3.createVectorHelper(targetX - this.posX, targetY - this.posY, targetZ - this.posZ);
-            if (desiredDir.lengthVector() > 0.01D) {
-                desiredDir = desiredDir.normalize();
-                Vec3 currentDir = Vec3.createVectorHelper(this.motionX, this.motionY, this.motionZ);
-                if (currentDir.lengthVector() < 0.01D) {
-                    currentDir = desiredDir;
-                } else {
-                    currentDir = currentDir.normalize();
-                }
-
-                float turnRate = state == ArrowState.PIERCING ? 0.05F : 0.45F;
-                double newX = currentDir.xCoord * (1.0F - turnRate) + desiredDir.xCoord * turnRate;
-                double newY = currentDir.yCoord * (1.0F - turnRate) + desiredDir.yCoord * turnRate;
-                double newZ = currentDir.zCoord * (1.0F - turnRate) + desiredDir.zCoord * turnRate;
-                Vec3 newDir = Vec3.createVectorHelper(newX, newY, newZ)
-                    .normalize();
-
-                double speed = state == ArrowState.PIERCING ? 3.5D : 3.0D;
-                this.motionX = newDir.xCoord * speed;
-                this.motionY = newDir.yCoord * speed;
-                this.motionZ = newDir.zCoord * speed;
-            }
-        }
+        int next = target == null ? 0 : target.getEntityId();
+        if (next != id) setTargetEntityId(next);
+        if (target != null) steer(target, state == ArrowState.PIERCING, false);
     }
 
-    private EntityLivingBase searchTarget(EntityLivingBase owner, double range) {
-        AxisAlignedBB box = this.boundingBox.expand(range, range, range);
-        @SuppressWarnings("unchecked")
-        List<Entity> list = this.worldObj.getEntitiesWithinAABBExcludingEntity(owner, box);
-
-        java.util.List<EntityLivingBase> validTargets = new java.util.ArrayList<EntityLivingBase>();
-
-        for (Entity entity : list) {
-            if (!(entity instanceof EntityLivingBase) || !entity.isEntityAlive()) continue;
-            EntityLivingBase living = (EntityLivingBase) entity;
-
-            if (!CombatTargeting.canDamage(owner, living, false)) continue;
-            if (!owner.canEntityBeSeen(living)) continue;
-
-            validTargets.add(living);
+    private void steer(EntityLivingBase target, boolean piercing, boolean launch) {
+        double speed = piercing ? 3.5 : 3;
+        double dx = target.posX - posX, dy = target.boundingBox.minY + target.height * .5 - posY;
+        double dz = target.posZ - posZ;
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // Limit prediction on sudden acceleration, knockback or teleportation.
+        double vx = target.posX - target.lastTickPosX, vy = target.posY - target.lastTickPosY;
+        double vz = target.posZ - target.lastTickPosZ;
+        if (vx * vx + vy * vy + vz * vz < 1) {
+            double lead = Math.min(2.5, Math.max(0, d / speed - .8));
+            dx += vx * lead;
+            dy += vy * lead;
+            dz += vz * lead;
         }
-
-        if (validTargets.isEmpty()) {
-            return null;
-        }
-
-        java.util.Collections.sort(validTargets, new java.util.Comparator<EntityLivingBase>() {
-
-            @Override
-            public int compare(EntityLivingBase e1, EntityLivingBase e2) {
-                double d1 = EntityItanisArrow.this.getDistanceSqToEntity(e1);
-                double d2 = EntityItanisArrow.this.getDistanceSqToEntity(e2);
-                return Double.compare(d1, d2);
-            }
-        });
-
-        double minDistSq = this.getDistanceSqToEntity(validTargets.get(0));
-        double minDist = Math.sqrt(minDistSq);
-        double maxAllowedDist = minDist + 8.0D;
-        double maxAllowedDistSq = maxAllowedDist * maxAllowedDist;
-
-        java.util.List<EntityLivingBase> cluster = new java.util.ArrayList<EntityLivingBase>();
-        for (EntityLivingBase living : validTargets) {
-            if (this.getDistanceSqToEntity(living) <= maxAllowedDistSq) {
-                cluster.add(living);
-            } else {
-                break;
-            }
-        }
-
-        int index = Math.abs(this.getEntityId()) % cluster.size();
-        return cluster.get(index);
+        Vec3 goal = Vec3.createVectorHelper(dx, dy, dz).normalize();
+        if (goal.lengthVector() < .01) return;
+        Vec3 dir = Vec3.createVectorHelper(motionX, motionY, motionZ).normalize();
+        double dot = goal.dotProduct(dir);
+        double turn = piercing ? .05 : dot < .65 ? .26 : d <= 4 ? 1 : .52;
+        if (launch || dir.lengthVector() < .01) turn = 1;
+        Vec3 result = Vec3.createVectorHelper(dir.xCoord + (goal.xCoord - dir.xCoord) * turn,
+            dir.yCoord + (goal.yCoord - dir.yCoord) * turn,
+            dir.zCoord + (goal.zCoord - dir.zCoord) * turn).normalize();
+        motionX = result.xCoord * speed;
+        motionY = result.yCoord * speed;
+        motionZ = result.zCoord * speed;
+        if (launch || dot < .95) velocityChanged = true;
     }
-
     @Override
     protected void onImpact(MovingObjectPosition mop) {
         if (this.worldObj.isRemote) return;
@@ -446,35 +402,22 @@ public class EntityItanisArrow extends EntityThrowable {
         }
     }
 
-    @SideOnly(Side.CLIENT)
-    private void spawnVisualParticles(ArrowState state) {
-        if (state == ArrowState.HOVERING) {
-            // Gold reddust particle
-            double px = this.posX + (this.rand.nextDouble() - 0.5D) * this.width * 2.0D;
-            double py = this.posY + this.rand.nextDouble() * this.height - 0.25D;
-            double pz = this.posZ + (this.rand.nextDouble() - 0.5D) * this.width * 2.0D;
-            this.worldObj.spawnParticle("reddust", px, py, pz, 1.0D, 0.8D, 0.1D);
-        } else if (state == ArrowState.LAUNCHED) {
-            for (int i = 0; i < 2; i++) {
-                double pX = this.lastTickPosX + (this.posX - this.lastTickPosX) * (i / 2.0D);
-                double pY = this.lastTickPosY + (this.posY - this.lastTickPosY) * (i / 2.0D);
-                double pZ = this.lastTickPosZ + (this.posZ - this.lastTickPosZ) * (i / 2.0D);
-                this.worldObj.spawnParticle("reddust", pX, pY, pZ, 1.0D, 0.8D, 0.1D);
-            }
-        } else if (state == ArrowState.PIERCING) {
-            for (int i = 0; i < 5; i++) {
-                double fraction = i / 5.0D;
-                double pX = this.lastTickPosX + (this.posX - this.lastTickPosX) * fraction
-                    + (this.rand.nextDouble() - 0.5D) * 0.4D;
-                double pY = this.lastTickPosY + (this.posY - this.lastTickPosY) * fraction
-                    + (this.rand.nextDouble() - 0.5D) * 0.4D;
-                double pZ = this.lastTickPosZ + (this.posZ - this.lastTickPosZ) * fraction
-                    + (this.rand.nextDouble() - 0.5D) * 0.4D;
-                this.worldObj.spawnParticle("reddust", pX, pY, pZ, 1.0D, 0.05D, 0.05D); // Red energy
-            }
-        }
-    }
+    // Only a client allocates the trail. Discard discontinuities after position corrections.
+    @SideOnly(Side.CLIENT) public double[] trail;
+    @SideOnly(Side.CLIENT) public int samples;
 
+    @SideOnly(Side.CLIENT)
+    private void recordFlight(ArrowState state) {
+        if (state == ArrowState.HOVERING) { samples = 0; return; }
+        if (trail == null) trail = new double[21];
+        if (getDistanceSq(lastTickPosX, lastTickPosY, lastTickPosZ) > 36) { samples = 0; return; }
+        if (samples > 0 && getDistanceSq(trail[0], trail[1], trail[2]) > 81) samples = 0;
+        System.arraycopy(trail, 0, trail, 3, Math.min(6, samples) * 3);
+        trail[0] = lastTickPosX;
+        trail[1] = lastTickPosY;
+        trail[2] = lastTickPosZ;
+        samples = Math.min(7, samples + 1);
+    }
     @Override
     public void writeEntityToNBT(NBTTagCompound nbt) {
         super.writeEntityToNBT(nbt);
@@ -492,8 +435,8 @@ public class EntityItanisArrow extends EntityThrowable {
         super.readEntityFromNBT(nbt);
         setState(ArrowState.fromId(nbt.getInteger("ArrowState")));
         this.customDamage = nbt.getFloat("CustomDamage");
-        this.formationSlot = nbt.getInteger("FormationSlot");
-        this.formationTotal = nbt.getInteger("FormationTotal");
+        setFormationSlot(nbt.getInteger("FormationSlot"));
+        setFormationTotal(nbt.getInteger("FormationTotal"));
         this.formationId = nbt.getLong("FormationId");
         this.hoverRemainTicks = nbt.getInteger("HoverRemainTicks");
         if (nbt.hasKey("TargetRange")) {

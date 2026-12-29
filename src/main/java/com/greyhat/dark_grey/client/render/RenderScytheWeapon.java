@@ -30,11 +30,31 @@ public class RenderScytheWeapon implements IItemRenderer {
         return false;
     }
 
+    private static void positionHelium(boolean firstPerson) {
+        // Forge 已应用手臂和物品变换。先把局部原点定位到手心，再绕握点旋转和缩放。
+        if (firstPerson) {
+            GL11.glTranslatef(0.929F, 0.242F, -0.053F);
+            GL11.glRotatef(25F, 0F, 0F, 1F);
+            GL11.glRotatef(14F, 0F, 1F, 0F);
+            GL11.glRotatef(-38F, 0F, 0F, 1F);
+            GL11.glScalef(1.6F, 1.6F, 1.6F);
+        } else {
+            // 还原到右臂模型坐标为 (-1, 8, 0) 像素，挥动时仍随手掌移动。
+            GL11.glTranslatef(0.70601F, 0.222125F, -0.012453F);
+            GL11.glRotatef(35F, 0F, 0F, 1F);
+            GL11.glScalef(2F, 2F, 2F);
+        }
+        // 64×64 的氦闪握把中心为 (23, 44.5)。renderItemIn2D 的 UV 两轴反向，厚度为 1/16。
+        GL11.glTranslatef(-41F / 64F, -19.5F / 64F, 1F / 32F);
+    }
+
     @Override
     public void renderItem(ItemRenderType type, ItemStack item, Object... data) {
         GL11.glPushMatrix();
 
-        if (type == ItemRenderType.EQUIPPED) {
+        if ("helium_flash_equipped".equals(equippedTextureName)) {
+            positionHelium(type == ItemRenderType.EQUIPPED_FIRST_PERSON);
+        } else if (type == ItemRenderType.EQUIPPED) {
             // Third-person adjustments
             // Translate the pivot point so the handle is in the player's hand
             GL11.glTranslatef(0.2F, -0.55F, 0.1F);

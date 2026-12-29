@@ -4,6 +4,8 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.projectile.EntityThrowable;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.Vec3;
+import com.greyhat.dark_grey.combat.SupernovaOrbit;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
@@ -26,6 +28,7 @@ public class EntityStarBullet extends EntityThrowable {
         boolean isHeavyStrike) {
         super(world, shooter);
         this.homingTarget = target;
+        this.dataWatcher.updateObject(21, Integer.valueOf(target.getEntityId()));
         this.customDamage = damage;
         this.isHeavyStrike = isHeavyStrike;
         this.dataWatcher.updateObject(20, Byte.valueOf((byte) (isHeavyStrike ? 1 : 0)));
@@ -35,52 +38,79 @@ public class EntityStarBullet extends EntityThrowable {
     protected void entityInit() {
         super.entityInit();
         this.dataWatcher.addObject(20, Byte.valueOf((byte) 0));
+        this.dataWatcher.addObject(21, Integer.valueOf(-1));
+        this.dataWatcher.addObject(22, Byte.valueOf((byte) 0));
+    }
+
+    public int palette() {
+        return dataWatcher.getWatchableObjectByte(20) != 0 ? 2 : dataWatcher.getWatchableObjectByte(22);
+    }
+
+    public void launchFromOrbit(EntityLivingBase shooter, int side) {
+        dataWatcher.updateObject(22, Byte.valueOf((byte)side));
+        double a = SupernovaOrbit.angle(worldObj.getTotalWorldTime(), shooter.getEntityId(), 0) + side*Math.PI;
+        double r = SupernovaOrbit.radius(a);
+        double y = shooter.boundingBox.minY + (shooter.isSneaking() ? 1.40 : 1.73);
+        Vec3 eye = Vec3.createVectorHelper(shooter.posX, shooter.posY+shooter.getEyeHeight(), shooter.posZ);
+        Vec3 origin = Vec3.createVectorHelper(shooter.posX+r*Math.cos(a), y+SupernovaOrbit.lift(a),
+            shooter.posZ+r*Math.sin(a));
+        // An orbit outside a wall must not let the shot spawn on the other side.
+        if (worldObj.func_147447_a(eye, origin, false, true, false) != null) {
+            origin = Vec3.createVectorHelper(shooter.posX, shooter.posY+shooter.getEyeHeight(), shooter.posZ);
+        }
+        setPosition(origin.xCoord,origin.yCoord,origin.zCoord);
+        steer(true);
+    }
+
+    private void steer(boolean launch) {
+        EntityLivingBase e = homingTarget;
+        double x = e.posX-posX, y = e.boundingBox.minY+e.height*.5-posY, z = e.posZ-posZ;
+        double distance = Math.sqrt(x*x+y*y+z*z);
+        x += SupernovaOrbit.lead(e.posX-e.lastTickPosX, distance);
+        y += SupernovaOrbit.lead(e.posY-e.lastTickPosY, distance);
+        z += SupernovaOrbit.lead(e.posZ-e.lastTickPosZ, distance);
+        double length = Math.sqrt(x*x+y*y+z*z);
+        if (length < 1e-6) {
+            motionX = motionZ = 0;
+            motionY = .01;
+            return;
+        }
+        // Turn softly at range. Stop blending close up so fast strafing cannot trap a star in a circle.
+        double blend = launch || distance < 3.6 ? 1 : .54;
+        double speed = SupernovaOrbit.SPEED;
+        double vx = motionX*(1-blend) + x/length*speed*blend;
+        double vy = motionY*(1-blend) + y/length*speed*blend;
+        double vz = motionZ*(1-blend) + z/length*speed*blend;
+        double scale = speed / Math.max(.0001, Math.sqrt(vx*vx+vy*vy+vz*vz));
+        motionX = vx*scale;
+        motionY = vy*scale;
+        motionZ = vz*scale;
     }
 
     @Override
     public void onUpdate() {
-        if (this.worldObj.isRemote) {
-            this.isHeavyStrike = this.dataWatcher.getWatchableObjectByte(20) != 0;
+        if (worldObj.isRemote && homingTarget == null) {
+            net.minecraft.entity.Entity target = worldObj.getEntityByID(dataWatcher.getWatchableObjectInt(21));
+            if (target instanceof EntityLivingBase) homingTarget = (EntityLivingBase)target;
         }
-        super.onUpdate();
-
-        if (this.ticksExisted > 100) {
-            this.setDead();
+        if (ticksExisted >= 100 || (!worldObj.isRemote && homingTarget == null)) {
+            setDead();
             return;
         }
-
-        if (!this.worldObj.isRemote) {
-            // Homing logic (fixed target)
-            if (this.homingTarget != null && !this.homingTarget.isDead) {
-                double targetX = this.homingTarget.posX;
-                double targetY = this.homingTarget.boundingBox.minY + (this.homingTarget.height / 2.0F);
-                double targetZ = this.homingTarget.posZ;
-
-                double dx = targetX - this.posX;
-                double dy = targetY - this.posY;
-                double dz = targetZ - this.posZ;
-
-                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                if (dist > 0) {
-                    double speed = 1.2;
-                    this.motionX = (dx / dist) * speed;
-                    this.motionY = (dy / dist) * speed;
-                    this.motionZ = (dz / dist) * speed;
+        if (homingTarget != null) {
+            if (!homingTarget.isEntityAlive() || homingTarget.worldObj != worldObj
+                || (!worldObj.isRemote && !CombatTargeting.canDamage(getThrower(), homingTarget, false))) {
+                if (!worldObj.isRemote) {
+                    setDead();
+                    return;
                 }
+            } else {
+                steer(ticksExisted == 0);
             }
-        } else {
-            // Spawn particles
-            for (int i = 0; i < 3; i++) {
-                double px = this.posX + (this.rand.nextDouble() - 0.5) * 0.3;
-                double py = this.posY + (this.rand.nextDouble() - 0.5) * 0.3;
-                double pz = this.posZ + (this.rand.nextDouble() - 0.5) * 0.3;
-                if (this.isHeavyStrike) {
-                    this.worldObj.spawnParticle("reddust", px, py, pz, 1.0, 0.2, 0.2);
-                } else {
-                    this.worldObj.spawnParticle("magicCrit", px, py, pz, 0.0, 0.0, 0.0);
-                    this.worldObj.spawnParticle("fireworksSpark", px, py, pz, 0.0, 0.0, 0.0);
-                }
-            }
+        }
+        super.onUpdate();
+        if (worldObj.isRemote && (ticksExisted & 1) == 0) {
+            worldObj.spawnParticle("fireworksSpark", posX, posY, posZ, -.03*motionX, -.03*motionY, -.03*motionZ);
         }
     }
 

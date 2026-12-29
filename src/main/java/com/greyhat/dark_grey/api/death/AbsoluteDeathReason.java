@@ -6,5 +6,6 @@ public enum AbsoluteDeathReason {
     SCRIPTED_EVENT,
     ADMIN_EFFECT,
     GENERIC,
-    FOOLS_HANGING
+    FOOLS_HANGING,
+    NUCLEAR_MARTYR
 }

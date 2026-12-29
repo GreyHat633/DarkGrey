@@ -17,6 +17,7 @@ import net.minecraft.world.WorldServer;
 import com.greyhat.dark_grey.api.CombatTargeting;
 import com.greyhat.dark_grey.api.RPGDamageSources;
 import com.greyhat.dark_grey.event.RedSunBurnTracker;
+import com.greyhat.dark_grey.network.WeaponBurstMessage;
 
 import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
 import io.netty.buffer.ByteBuf;
@@ -35,6 +36,7 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
     private int chargeTicks;
     private float chargeProgress;
     private float currentSize = 1.0F;
+    private float lastVisualProgress = -1;
     private float currentDamage = 100.0F;
 
     private int maxChargeTicks = 180;
@@ -125,30 +127,37 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
     public void onUpdate() {
         super.onUpdate();
 
-        if (!this.worldObj.isRemote && this.resolveOwnerLiving() == null) {
+        EntityLivingBase owner = worldObj.isRemote ? null : resolveOwnerLiving();
+        if (!worldObj.isRemote && owner == null) {
             this.setDead();
             return;
         }
 
         if (!worldObj.isRemote) {
-            this.dataWatcher.updateObject(16, this.state);
-            this.dataWatcher.updateObject(17, this.ownerEntityId);
-            this.dataWatcher.updateObject(18, this.chargeProgress);
-
-            float oldSize = this.dataWatcher.getWatchableObjectFloat(19);
-            if (Math.abs(oldSize - currentSize) >= 0.05F || this.ticksExisted % 2 == 0) {
-                this.dataWatcher.updateObject(19, this.currentSize);
-            }
+            if (dataWatcher.getWatchableObjectByte(16) != state) dataWatcher.updateObject(16, state);
+            if (dataWatcher.getWatchableObjectInt(17) != ownerEntityId) dataWatcher.updateObject(17, ownerEntityId);
+            // 蓄力只同步变化的数值，满蓄和发射所在刻强制对齐。碰撞尺寸始终逐刻计算。
+            boolean sync = state != STATE_CHARGING || chargeProgress >= 1 || (ticksExisted & 1) == 0;
+            if (sync && dataWatcher.getWatchableObjectFloat(18) != chargeProgress)
+                dataWatcher.updateObject(18, chargeProgress);
+            if (sync && dataWatcher.getWatchableObjectFloat(19) != currentSize)
+                dataWatcher.updateObject(19, currentSize);
         } else {
             this.state = this.dataWatcher.getWatchableObjectByte(16);
             this.ownerEntityId = this.dataWatcher.getWatchableObjectInt(17);
-            this.chargeProgress = this.dataWatcher.getWatchableObjectFloat(18);
-            this.currentSize = this.dataWatcher.getWatchableObjectFloat(19);
-            this.setSize(this.currentSize, this.currentSize);
+            float progress = dataWatcher.getWatchableObjectFloat(18);
+            float size = dataWatcher.getWatchableObjectFloat(19);
+            // 在两个同步样本之间补一帧大小变化，不改变服务器的蓄力与碰撞。
+            boolean smooth = state == STATE_CHARGING && progress > lastVisualProgress
+                && progress > chargeProgress && progress < 1 && progress - chargeProgress < 0.1F;
+            chargeProgress = smooth ? (chargeProgress + progress) * 0.5F : progress;
+            currentSize = smooth ? (currentSize + size) * 0.5F : size;
+            lastVisualProgress = progress;
+            if (width != currentSize) setSize(currentSize, currentSize);
         }
 
         if (state == STATE_CHARGING) {
-            onChargingUpdate();
+            onChargingUpdate(owner);
         } else if (state == STATE_FLYING) {
             onFlyingUpdate();
         } else if (state == STATE_ROLLING) {
@@ -158,9 +167,8 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
         }
     }
 
-    private void onChargingUpdate() {
+    private void onChargingUpdate(EntityLivingBase owner) {
         if (!worldObj.isRemote) {
-            Entity owner = resolveOwnerLiving();
             if (owner instanceof EntityPlayer) {
                 EntityPlayer player = (EntityPlayer) owner;
                 if (!player.isEntityAlive() || player.isDead || !player.isUsingItem()) {
@@ -427,41 +435,7 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
             }
 
             worldObj.playSoundEffect(this.posX, this.posY, this.posZ, "random.explode", 4.0F, 1.0F);
-            if (worldObj instanceof net.minecraft.world.WorldServer) {
-                ((net.minecraft.world.WorldServer) worldObj).func_147487_a(
-                    "hugeexplosion",
-                    this.posX,
-                    this.posY,
-                    this.posZ,
-                    (int) (3 * currentSize),
-                    1.0,
-                    1.0,
-                    1.0,
-                    0.1);
-
-                ((net.minecraft.world.WorldServer) worldObj).func_147487_a(
-                    "flame",
-                    this.posX,
-                    this.posY,
-                    this.posZ,
-                    (int) (50 * currentSize),
-                    explosionRadius * 0.8,
-                    explosionRadius * 0.8,
-                    explosionRadius * 0.8,
-                    0.3);
-
-                ((net.minecraft.world.WorldServer) worldObj).func_147487_a(
-                    "lava",
-                    this.posX,
-                    this.posY,
-                    this.posZ,
-                    (int) (15 * currentSize),
-                    explosionRadius * 0.5,
-                    explosionRadius * 0.5,
-                    explosionRadius * 0.5,
-                    0.5);
-            }
-
+            WeaponBurstMessage.sun(worldObj, posX, posY, posZ, currentSize, explosionRadius);
             this.setDead();
         }
     }

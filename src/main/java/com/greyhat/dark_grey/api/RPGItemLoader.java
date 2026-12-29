@@ -28,7 +28,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
  * Loads RPG items from the global data manager and registers them in the game.
  *
  * <p>
- * Supports 11 item types mapped from Chinese Excel dropdown values to their
+ * Supports multiple item types mapped from Chinese Excel dropdown values to their
  * corresponding Minecraft item base classes. Each type inherits the vanilla
  * behavior of its base class (e.g. hoe tills, bow shoots arrows).
  * </p>
@@ -136,6 +136,10 @@ public class RPGItemLoader {
 
         switch (type) {
             // —— Weapons ——
+            case "大锤":
+            case "hammer":
+                return new com.greyhat.dark_grey.item.ItemRPGHammer(id, toolMaterial, components);
+
             case "剑":
             case "sword":
             case "Weapon": // backward compat

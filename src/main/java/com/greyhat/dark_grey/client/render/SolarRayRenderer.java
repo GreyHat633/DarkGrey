@@ -5,11 +5,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.Tessellator;
+import static com.greyhat.dark_grey.client.render.AstralFx.*;
+import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.MathHelper;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.event.world.WorldEvent;
@@ -27,16 +28,13 @@ public class SolarRayRenderer {
 
     public static final SolarRayRenderer INSTANCE = new SolarRayRenderer();
 
-    private static final ResourceLocation CIRCLE_TEXTURE = new ResourceLocation(
-        "dark_grey",
-        "textures/particles/solar_ray_circle.png");
-
     public static class ClientCastData {
 
         public final int entityId;
         public byte phaseId;
         public int currentTicks;
-        public long startWorldTime;
+        int closing = -1;
+        double visibleLength = 30.5;
         public float[] beamVisualTicks = new float[4];
         public float[] beamLengths = new float[4];
         public boolean isFused;
@@ -45,11 +43,8 @@ public class SolarRayRenderer {
             this.entityId = entityId;
             this.phaseId = phaseId;
             this.currentTicks = currentTicks;
-            this.startWorldTime = Minecraft.getMinecraft().theWorld != null
-                ? Minecraft.getMinecraft().theWorld.getTotalWorldTime()
-                : 0L;
             for (int i = 0; i < 4; i++) {
-                this.beamLengths[i] = 32.0f;
+                this.beamLengths[i] = 30.5f;
             }
         }
     }
@@ -60,10 +55,11 @@ public class SolarRayRenderer {
 
     public void updateCast(int entityId, byte phaseId, int currentTicks, boolean isEnd) {
         if (isEnd) {
-            activeCasts.remove(entityId);
+            ClientCastData past = activeCasts.get(entityId);
+            if (past != null && past.closing < 0) past.closing = 0;
         } else {
             ClientCastData data = activeCasts.get(entityId);
-            if (data == null) {
+            if (data == null || data.closing >= 0) {
                 data = new ClientCastData(entityId, phaseId, currentTicks);
                 activeCasts.put(entityId, data);
             } else {
@@ -89,7 +85,7 @@ public class SolarRayRenderer {
 
     public boolean isPlayerFused(int entityId) {
         ClientCastData data = activeCasts.get(entityId);
-        return data != null && data.isFused && data.phaseId == 3;
+        return data != null && data.closing < 0 && data.isFused && data.phaseId == 3;
     }
 
     public void clearAll() {
@@ -107,7 +103,8 @@ public class SolarRayRenderer {
         while (it.hasNext()) {
             Map.Entry<Integer, ClientCastData> entry = it.next();
             ClientCastData data = entry.getValue();
-            data.currentTicks++;
+            if (data.closing >= 0) data.closing++;
+            else data.currentTicks++;
 
             for (int i = 0; i < 4; i++) {
                 if (data.beamVisualTicks[i] > 0) {
@@ -116,8 +113,19 @@ public class SolarRayRenderer {
             }
 
             Entity entity = mc.theWorld.getEntityByID(data.entityId);
-            if (entity == null || entity.isDead) {
+            if (entity == null || entity.isDead || data.closing >= 6 || data.currentTicks > 430) {
                 it.remove();
+                continue;
+            }
+            // Preview between pulses locally, so a turn into a nearby wall shortens the beam immediately.
+            if (data.phaseId > 0 && data.closing < 0 && entity instanceof EntityLivingBase) {
+                EntityLivingBase caster = (EntityLivingBase) entity;
+                Vec3 dir = caster.getLook(1);
+                Vec3 eye = Vec3.createVectorHelper(caster.posX, caster.posY + caster.getEyeHeight(), caster.posZ);
+                Vec3 end = eye.addVector(dir.xCoord*32, dir.yCoord*32, dir.zCoord*32);
+                MovingObjectPosition hit = caster.worldObj.func_147447_a(
+                    Vec3.createVectorHelper(eye.xCoord,eye.yCoord,eye.zCoord),end,false,true,false);
+                data.visibleLength = hit == null || hit.hitVec == null ? 30.5 : Math.max(0, eye.distanceTo(hit.hitVec)-1.5);
             }
         }
     }
@@ -125,284 +133,132 @@ public class SolarRayRenderer {
     @SubscribeEvent
     public void onRenderWorldLast(RenderWorldLastEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || mc.theWorld == null || activeCasts.isEmpty()) {
-            return;
-        }
-
-        double interpCamX = mc.thePlayer.lastTickPosX
-            + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * event.partialTicks;
-        double interpCamY = mc.thePlayer.lastTickPosY
-            + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * event.partialTicks;
-        double interpCamZ = mc.thePlayer.lastTickPosZ
-            + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * event.partialTicks;
-
-        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-        GL11.glPushMatrix();
-
-        try {
-            GL11.glTranslated(-interpCamX, -interpCamY, -interpCamZ);
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE); // Additive blending for brilliant glow
-            GL11.glDisable(GL11.GL_CULL_FACE);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glDepthMask(false);
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-
-            for (ClientCastData cast : activeCasts.values()) {
-                Entity casterEntity = mc.theWorld.getEntityByID(cast.entityId);
-                if (!(casterEntity instanceof EntityLivingBase)) continue;
-                EntityLivingBase caster = (EntityLivingBase) casterEntity;
-
-                renderSolarCast(caster, cast, event.partialTicks);
+        if (mc.theWorld == null || mc.thePlayer == null || activeCasts.isEmpty()) return;
+        float pt = event.partialTicks;
+        for (ClientCastData cast : activeCasts.values()) {
+            Entity e = mc.theWorld.getEntityByID(cast.entityId);
+            if (!(e instanceof EntityLivingBase)) continue;
+            EntityLivingBase who = (EntityLivingBase)e;
+            double x = e.lastTickPosX+(e.posX-e.lastTickPosX)*pt-RenderManager.renderPosX;
+            double y = e.lastTickPosY+(e.posY-e.lastTickPosY)*pt+who.getEyeHeight()-RenderManager.renderPosY;
+            double z = e.lastTickPosZ+(e.posZ-e.lastTickPosZ)*pt-RenderManager.renderPosZ;
+            boolean near = x*x+y*y+z*z < 32*32;
+            float yaw = e.prevRotationYaw+MathHelper.wrapAngleTo180_float(e.rotationYaw-e.prevRotationYaw)*pt;
+            float pitch = e.prevRotationPitch+(e.rotationPitch-e.prevRotationPitch)*pt;
+            push(x,y,z);
+            try {
+                GL11.glRotatef(-yaw,0,1,0);
+                GL11.glRotatef(pitch,1,0,0);
+                GL11.glTranslated(0,0,1.5);
+                begin();
+                arrays(cast,pt,near,mc.gameSettings.thirdPersonView == 0 && who == mc.thePlayer);
+                T.draw();
+            } finally {
+                pop();
             }
-        } finally {
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            GL11.glPopMatrix();
-            GL11.glPopAttrib();
         }
     }
 
-    private void renderSolarCast(EntityLivingBase caster, ClientCastData cast, float partialTicks) {
-        Minecraft mc = Minecraft.getMinecraft();
-        Tessellator tessellator = Tessellator.instance;
-
-        double interpX = caster.lastTickPosX + (caster.posX - caster.lastTickPosX) * partialTicks;
-        double interpY = caster.lastTickPosY + (caster.posY - caster.lastTickPosY) * partialTicks;
-        double interpZ = caster.lastTickPosZ + (caster.posZ - caster.lastTickPosZ) * partialTicks;
-
-        float yaw = caster.prevRotationYaw + (caster.rotationYaw - caster.prevRotationYaw) * partialTicks;
-        float pitch = caster.prevRotationPitch + (caster.rotationPitch - caster.prevRotationPitch) * partialTicks;
-
-        float fYaw = -yaw * 0.017453292F - (float) Math.PI;
-        float fPitch = -pitch * 0.017453292F;
-        float cPitch = -MathHelper.cos(fPitch);
-
-        Vec3 forward = Vec3
-            .createVectorHelper(MathHelper.sin(fYaw) * cPitch, MathHelper.sin(fPitch), MathHelper.cos(fYaw) * cPitch)
-            .normalize();
-
-        Vec3 right;
-        if (Math.abs(forward.xCoord) < 1e-4 && Math.abs(forward.zCoord) < 1e-4) {
-            right = Vec3.createVectorHelper(1, 0, 0);
-        } else {
-            right = Vec3.createVectorHelper(-forward.zCoord, 0, forward.xCoord)
-                .normalize();
+    private static void arrays(ClientCastData data, double pt, boolean near, boolean firstPerson) {
+        double t = data.currentTicks + (data.closing < 0 ? pt : 0);
+        double fade = data.closing < 0 ? 1 : 1-ease((data.closing+pt)/6);
+        double aggregate = data.phaseId == 3 ? 1 : data.phaseId < 2 ? 0 : ease((t-100)/100);
+        double fuse = data.phaseId == 3 ? 1 : ease((aggregate-.78)/.22);
+        double flash = ease((data.beamVisualTicks[0]-pt)/6);
+        double power = data.phaseId == 0 ? 0 : fade*ease((t-40)/4);
+        double alpha = fade * (firstPerson ? .72 : 1);
+        if (fuse < 1) {
+            for (int i=0;i<4;i++) {
+                double open = data.phaseId == 0 ? ease((t-Math.abs(i-1.5)*4)/31) : 1;
+                if (open <= 0) continue;
+                double x = (1.5-i)*1.15*(1-aggregate);
+                double radius = .504*open*(1-.30*aggregate+.033*Math.sin(t*.24+i));
+                double a = alpha*open*(1-fuse);
+                dial(x,radius,(i%2==0?1:-1)*t*.036,a,near,false);
+                if (power > 0) ray(x,length(data,i,pt),.142,t+i*5,power*(1-fuse),flash,near,firstPerson);
+            }
         }
-        Vec3 up = right.crossProduct(forward)
-            .normalize();
-
-        // Eye anchor at exact eye height
-        double anchorX = interpX;
-        double anchorY = interpY + caster.getEyeHeight();
-        double anchorZ = interpZ;
-
-        float animTime = cast.currentTicks + partialTicks;
-
-        if (cast.phaseId == 0) {
-            // PREPARING (0-40 ticks): 4 small circles appear and scale up
-            float prepProgress = MathHelper.clamp_float((float) cast.currentTicks / 40.0f, 0.0f, 1.0f);
-            float haloAlpha = 0.4f + 0.5f * prepProgress;
-            float scaleProgress = (float) Math.pow(prepProgress, 0.5);
-
-            double s = 1.15;
-            double[] baseOffsets = new double[] { -1.5 * s, -0.5 * s, 0.5 * s, 1.5 * s };
-
-            mc.getTextureManager()
-                .bindTexture(CIRCLE_TEXTURE);
-
-            for (int i = 0; i < 4; i++) {
-                double curRight = baseOffsets[i];
-
-                double circleX = anchorX + forward.xCoord * 1.5 + right.xCoord * curRight;
-                double circleY = anchorY + forward.yCoord * 1.5 + right.yCoord * curRight;
-                double circleZ = anchorZ + forward.zCoord * 1.5 + right.zCoord * curRight;
-
-                Vec3 center = Vec3.createVectorHelper(circleX, circleY, circleZ);
-                float rotDir = (i % 2 == 0) ? 1.0f : -1.0f;
-                drawTexturedQuad3D(
-                    tessellator,
-                    center,
-                    right,
-                    up,
-                    0.55f * scaleProgress,
-                    animTime * 2.5f * rotDir,
-                    1.0f,
-                    0.85f,
-                    0.35f,
-                    haloAlpha);
-            }
-
-        } else if (cast.phaseId == 1 || cast.phaseId == 2) {
-            // ARRAY_ACTIVE (40-100 ticks) or AGGREGATING (100-200 ticks)
-            double s = 1.15;
-            double[] baseOffsets = new double[] { -1.5 * s, -0.5 * s, 0.5 * s, 1.5 * s };
-
-            double progress = 0.0;
-            if (cast.phaseId == 2) {
-                int aggTicks = cast.currentTicks - 100;
-                progress = MathHelper.clamp_double((double) aggTicks / 100.0, 0.0, 1.0);
-                progress = progress * progress * (3.0 - 2.0 * progress);
-            }
-
-            mc.getTextureManager()
-                .bindTexture(CIRCLE_TEXTURE);
-
-            for (int i = 0; i < 4; i++) {
-                double curRight = baseOffsets[i] * (1.0 - progress);
-
-                double circleX = anchorX + forward.xCoord * 1.5 + right.xCoord * curRight;
-                double circleY = anchorY + forward.yCoord * 1.5 + right.yCoord * curRight;
-                double circleZ = anchorZ + forward.zCoord * 1.5 + right.zCoord * curRight;
-
-                Vec3 center = Vec3.createVectorHelper(circleX, circleY, circleZ);
-                float rotDir = (i % 2 == 0) ? 1.0f : -1.0f;
-                float pulse = 0.85f + 0.15f * MathHelper.sin((animTime + i * 1.5f) * 0.4f);
-                drawTexturedQuad3D(
-                    tessellator,
-                    center,
-                    right,
-                    up,
-                    0.55f * pulse,
-                    animTime * 2.5f * rotDir,
-                    1.0f,
-                    0.85f,
-                    0.35f,
-                    0.9f);
-
-                // Render continuous Ray Beam
-                float beamAlpha = 0.55f + 0.15f * MathHelper.sin((animTime + i * 1.5f) * 0.4f);
-                float beamLen = cast.beamLengths[i] > 0 ? cast.beamLengths[i] : 32.0f;
-
-                renderBeam(
-                    tessellator,
-                    circleX,
-                    circleY,
-                    circleZ,
-                    forward,
-                    beamLen,
-                    0.15f,
-                    1.0f,
-                    0.9f,
-                    0.4f,
-                    beamAlpha);
-            }
-
-        } else if (cast.phaseId == 3) {
-            // FUSED (200-400 ticks): Giant Halo + Blinding Continuous Solar Death Ray
-            double fusedX = anchorX + forward.xCoord * 1.5;
-            double fusedY = anchorY + forward.yCoord * 1.5;
-            double fusedZ = anchorZ + forward.zCoord * 1.5;
-
-            // 1. Giant Solar Halo Array
-            mc.getTextureManager()
-                .bindTexture(CIRCLE_TEXTURE);
-            Vec3 center = Vec3.createVectorHelper(fusedX, fusedY, fusedZ);
-
-            // Outer golden ring
-            float outerPulse = 1.35f + 0.08f * MathHelper.sin(animTime * 0.5f);
-            drawTexturedQuad3D(tessellator, center, right, up, outerPulse, animTime * 1.8f, 1.0f, 0.8f, 0.2f, 0.95f);
-
-            // Inner counter-rotating sun core
-            drawTexturedQuad3D(tessellator, center, right, up, 0.85f, -animTime * 3.2f, 1.0f, 1.0f, 0.7f, 1.0f);
-
-            // 2. Continuous Massive Solar Death Ray
-            float maxLen = cast.beamLengths[0] > 0 ? cast.beamLengths[0] : 32.0f;
-
-            // Outer solar corona sheath (Deep orange/red-gold, thick)
-            float coronaPulse = 0.85f + 0.05f * MathHelper.sin(animTime * 0.8f);
-            renderBeam(tessellator, fusedX, fusedY, fusedZ, forward, maxLen, coronaPulse, 1.0f, 0.35f, 0.05f, 0.85f);
-
-            // Inner blazing core beam (Bright gold/white, thick core)
-            float corePulse = 0.38f + 0.03f * MathHelper.cos(animTime * 1.2f);
-            renderBeam(tessellator, fusedX, fusedY, fusedZ, forward, maxLen, corePulse, 1.0f, 0.95f, 0.8f, 1.0f);
+        if (fuse > 0) {
+            dial(0,(firstPerson ? .80 : 1.26)*(.4+.6*fuse+.04*flash),t*.018,alpha*fuse,near,true);
+            ray(0,length(data,0,pt),.19+.61*fuse,t,power*fuse,flash,near,firstPerson);
         }
     }
 
-    private void drawTexturedQuad3D(Tessellator tess, Vec3 center, Vec3 right, Vec3 up, float radius, float angleDeg,
-        float r, float g, float b, float a) {
-        float rad = (float) Math.toRadians(angleDeg);
-        float cos = MathHelper.cos(rad);
-        float sin = MathHelper.sin(rad);
-
-        tess.startDrawingQuads();
-        tess.setColorRGBA_F(r, g, b, a);
-
-        float[][] corners = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
-        float[][] uvs = { { 0, 0 }, { 0, 1 }, { 1, 1 }, { 1, 0 } };
-
-        for (int i = 0; i < 4; i++) {
-            float lx = corners[i][0] * radius;
-            float ly = corners[i][1] * radius;
-
-            float rx = lx * cos - ly * sin;
-            float ry = lx * sin + ly * cos;
-
-            double px = center.xCoord + right.xCoord * rx + up.xCoord * ry;
-            double py = center.yCoord + right.yCoord * rx + up.yCoord * ry;
-            double pz = center.zCoord + right.zCoord * rx + up.zCoord * ry;
-
-            tess.addVertexWithUV(px, py, pz, uvs[i][0], uvs[i][1]);
-        }
-        tess.draw();
+    private static double length(ClientCastData data,int i,double pt) {
+        // A zero-length pulse is valid when the wall is closer than the casting plane.
+        double a = ease((data.beamVisualTicks[i]-pt-2)/3);
+        return Math.min(data.visibleLength, data.visibleLength*(1-a)+Math.max(0,data.beamLengths[i])*a);
     }
 
-    private void renderBeam(Tessellator tess, double sx, double sy, double sz, Vec3 dir, float length, float radius,
-        float r, float g, float b, float a) {
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-
-        double ex = sx + dir.xCoord * length;
-        double ey = sy + dir.yCoord * length;
-        double ez = sz + dir.zCoord * length;
-
-        // Calculate perpendicular vectors to beam direction
-        Vec3 perp1;
-        if (Math.abs(dir.yCoord) < 0.9) {
-            perp1 = Vec3.createVectorHelper(-dir.zCoord, 0, dir.xCoord)
-                .normalize();
-        } else {
-            perp1 = Vec3.createVectorHelper(1, 0, 0)
-                .normalize();
+    private static void dial(double x,double r,double turn,double a,boolean near,boolean fused) {
+        int n = near ? 64 : 32;
+        ring(x,0,0,r*.74,r*1.14,n,0xff600b,0,a*.085);
+        ring(x,0,0,r*.98,r*1.17,n,0xff6411,.25*a,0);
+        ring(x,0,0,r*.971,r,n,0xffbb3d,.95*a,.5*a);
+        ring(x,0,0,r*.862,r*.875,n,0xfff5ac,.8*a,.66*a);
+        ring(x,0,0,r*.56,r*.583,n,0xff7824,.45*a,.86*a);
+        ring(x,0,0,r*.3,r*.45,n,0xffaf1c,.28*a,0);
+        for (int k=0;k<12;k++) {
+            double p = turn+k*TAU/12, c=Math.cos(p), s=Math.sin(p);
+            double d = k%3==0 ? .221 : .11;
+            kite(x+c*r,s*r,0,p,d*r,.044*r,0xffdf7a,a);
+            if (near) {
+                double b = p+TAU/24;
+                kite(x+Math.cos(b)*r*.93,Math.sin(b)*r*.93,0,b,.04*r,.013*r,0xffb636,a);
+                double q = k*TAU/12-turn*1.56;
+                kite(x+Math.cos(q)*r*.65,Math.sin(q)*r*.65,0,q,.15*r,.035*r,0xff9524,.80*a);
+            }
         }
-        Vec3 perp2 = dir.crossProduct(perp1)
-            .normalize();
-
-        int segments = 8;
-        tess.startDrawingQuads();
-        tess.setColorRGBA_F(r, g, b, a);
-
-        for (int i = 0; i < segments; i++) {
-            double angle1 = (i * 2.0 * Math.PI) / segments;
-            double angle2 = ((i + 1) * 2.0 * Math.PI) / segments;
-
-            double cos1 = Math.cos(angle1) * radius;
-            double sin1 = Math.sin(angle1) * radius;
-            double cos2 = Math.cos(angle2) * radius;
-            double sin2 = Math.sin(angle2) * radius;
-
-            double p1x = sx + perp1.xCoord * cos1 + perp2.xCoord * sin1;
-            double p1y = sy + perp1.yCoord * cos1 + perp2.yCoord * sin1;
-            double p1z = sz + perp1.zCoord * cos1 + perp2.zCoord * sin1;
-
-            double p2x = sx + perp1.xCoord * cos2 + perp2.xCoord * sin2;
-            double p2y = sy + perp1.yCoord * cos2 + perp2.yCoord * sin2;
-            double p2z = sz + perp1.zCoord * cos2 + perp2.zCoord * sin2;
-
-            double p3x = ex + perp1.xCoord * cos2 + perp2.xCoord * sin2;
-            double p3y = ey + perp1.yCoord * cos2 + perp2.yCoord * sin2;
-            double p3z = ez + perp1.zCoord * cos2 + perp2.zCoord * sin2;
-
-            double p4x = ex + perp1.xCoord * cos1 + perp2.xCoord * sin1;
-            double p4y = ey + perp1.yCoord * cos1 + perp2.yCoord * sin1;
-            double p4z = ez + perp1.zCoord * cos1 + perp2.zCoord * sin1;
-
-            tess.addVertex(p1x, p1y, p1z);
-            tess.addVertex(p2x, p2y, p2z);
-            tess.addVertex(p3x, p3y, p3z);
-            tess.addVertex(p4x, p4y, p4z);
+        int points = fused ? 8 : 6;
+        for (int k=0;k<points;k++) {
+            double p = k*TAU/points-turn*.52;
+            double b = p+TAU*(fused ? 3 : 2)/points;
+            double dx=.008*r*(Math.sin(p)-Math.sin(b)),dy=.008*r*(Math.cos(b)-Math.cos(p));
+            double x1=x+.80*r*Math.cos(p),y1=.80*r*Math.sin(p);
+            double x2=x+.80*r*Math.cos(b),y2=.80*r*Math.sin(b);
+            color(0xffc54c,.68*a);
+            v(x1+dx,y1+dy,0);v(x2+dx,y2+dy,0);v(x2-dx,y2-dy,0);v(x1-dx,y1-dy,0);
+            star(x1,y1,0,.093*r,p,0xfff8c4,a);
         }
+        ring(x,0,0,0,r*.38,24,0xff9a12,.54*a,0);
+        star(x,0,0,r*.39,-turn,0xfff8ba,a);
+    }
 
-        tess.draw();
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
+    private static void ray(double x,double len,double radius,double t,double alpha,double pulse,
+        boolean near,boolean firstPerson) {
+        if (len < .01 || alpha <= .002) return;
+        double r = radius*(1+.04*Math.sin(t*.43)+.13*pulse);
+        int sides = near ? 16 : 8;
+        // Keep the sightline readable when the local caster looks straight down the beam.
+        double a = alpha*(firstPerson ? (x==0 ? .115 : .40) : .87);
+        tube(x,0,len,r*1.16,r*1.07,sides,0xff440a,a*.13,a*.04);
+        tube(x,0,len,r*.76,r*.81,sides,0xff8e0d,a*.22,a*.13);
+        tube(x,0,len,r*.38,r*.34,sides,0xffda49,a*.58,a*.39);
+        tube(x,0,len,r*.155,r*.125,sides,0xfffce2,a,a*.95);
+        if (near) {
+            for(int i=0;i<3;i++) {
+                double angle = t*.12+i*TAU/3;
+                double c = Math.cos(angle), s = Math.sin(angle);
+                double k = .72*r;
+                double z = ((t*.045+i*.333)%1)*len;
+                double end = Math.min(len,z+2.6);
+                color(0xffe49d,alpha*(firstPerson?.24:.8));
+                v(x+k*c,k*s,z);v(x+k*c-.061*r*s,k*s+.061*r*c,z);
+                v(x+.8*k*c-.024*r*s,.8*k*s+.024*r*c,end);v(x+.8*k*c,.8*k*s,end);
+                ring(x,0,z,.92*r,1.1*r,20,0xffb426,a*.56,0);
+            }
+        }
+        double hit = Math.max(.001,len-.042);
+        ring(x,0,hit,0,2.2*r,20,0xff7512,alpha*.58,0);
+        star(x,0,hit,r*(1.3+pulse),t*.05,0xffe98b,alpha);
+        if (near && len < 30.49) {
+            for (int i=0;i<12;i++) {
+                double u = (t*.087+i*.271)%1;
+                double b = i*2.4, d = r*(.42+u*2.6);
+                kite(x+d*Math.cos(b),d*Math.sin(b),Math.max(0,hit-u*.66),b,
+                    .055+r*.14,.019+r*.018,0xffc646,alpha*(1-u));
+            }
+        }
     }
 
     @SubscribeEvent

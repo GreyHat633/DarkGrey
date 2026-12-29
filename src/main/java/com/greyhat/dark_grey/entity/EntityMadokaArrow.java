@@ -29,6 +29,12 @@ public class EntityMadokaArrow extends EntityThrowable {
     private float customDamage;
     private int volleyId;
     private boolean hasSpawnedHexagrams;
+    private boolean rainMarker;
+
+    public void markRain() {
+        rainMarker=true;
+        setVolleyArrow(true);
+    }
 
     public EntityMadokaArrow(final World world) {
         super(world);
@@ -83,6 +89,15 @@ public class EntityMadokaArrow extends EntityThrowable {
 
     @Override
     public void onUpdate() {
+        if (rainMarker && !worldObj.isRemote) {
+            if (!com.greyhat.dark_grey.combat.CycleRain.prepare(this)) {
+                setDead();
+                return;
+            }
+            super.onUpdate();
+            if (!isDead) com.greyhat.dark_grey.combat.CycleRain.afterFlight(this);
+            return;
+        }
         if (!this.worldObj.isRemote && this.ticksExisted == 0
             && this.isVolleyArrow()
             && this.resolveFormationSpawnGap()) {
@@ -137,7 +152,7 @@ public class EntityMadokaArrow extends EntityThrowable {
         }
         if (this.worldObj.isRemote && level > 0
             && !this.hasSpawnedHexagrams
-            && (!volleyArrow || this.isVolleyVisualLeader())) {
+            && !volleyArrow) {
             this.hasSpawnedHexagrams = true;
             this.spawnHexagramLayers();
         }
@@ -188,6 +203,11 @@ public class EntityMadokaArrow extends EntityThrowable {
         final double density = com.greyhat.dark_grey.common.Config.particleDensity;
         if (density <= 0.0) {
             return 0;
+        }
+        if (isVolleyArrow()) {
+            // Spread fractional counts over the formation instead of rounding every arrow up.
+            double scaled = baseCount * Math.min(1, density);
+            return (int) scaled + (rand.nextDouble() < scaled - (int) scaled ? 1 : 0);
         }
         return Math.max(1, (int) Math.ceil(baseCount * density));
     }
@@ -295,6 +315,11 @@ public class EntityMadokaArrow extends EntityThrowable {
 
     @Override
     protected void onImpact(final MovingObjectPosition mop) {
+        if (rainMarker && !worldObj.isRemote) {
+            com.greyhat.dark_grey.combat.CycleRain.land(this,mop);
+            setDead();
+            return;
+        }
         if (!this.worldObj.isRemote) {
             final int level = this.getChargeLevel();
             if (mop.entityHit != null) {
@@ -367,6 +392,7 @@ public class EntityMadokaArrow extends EntityThrowable {
     @Override
     public void writeEntityToNBT(final NBTTagCompound nbt) {
         super.writeEntityToNBT(nbt);
+        if (rainMarker) nbt.setBoolean("RainMarker",true);
         nbt.setInteger("ChargeLevel", this.chargeLevel);
         nbt.setFloat("CustomDamage", this.customDamage);
         nbt.setBoolean("VolleyArrow", this.isVolleyArrow());
@@ -377,6 +403,10 @@ public class EntityMadokaArrow extends EntityThrowable {
     @Override
     public void readEntityFromNBT(final NBTTagCompound nbt) {
         super.readEntityFromNBT(nbt);
+        if (nbt.getBoolean("RainMarker")) {
+            setDead();
+            return;
+        }
         this.chargeLevel = nbt.getInteger("ChargeLevel");
         this.customDamage = nbt.getFloat("CustomDamage");
         this.setVolleyArrow(nbt.getBoolean("VolleyArrow"));

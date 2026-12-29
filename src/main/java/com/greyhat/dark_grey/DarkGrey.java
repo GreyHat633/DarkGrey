@@ -89,6 +89,11 @@ public class DarkGrey {
             .initialize(event.getModConfigurationDirectory());
         GameRegistry.registerItem(DarkGrey.tabIcon = new ItemTabIcon(), "tab_icon");
         DarkGrey.creativeTab = new DarkGreyTab("DarkGrey");
+        ComponentRegistry.register("永罚", com.greyhat.dark_grey.component.ComponentEternalPunishment::new);
+        ComponentRegistry.register("灰与黑之国", com.greyhat.dark_grey.component.ComponentAshKingdom::new);
+        ComponentRegistry.register("核子殉道者", com.greyhat.dark_grey.component.ComponentNuclearMartyr::new);
+        ComponentRegistry.register("氦闪", com.greyhat.dark_grey.component.ComponentHeliumFlash::new);
+        ComponentRegistry.register("地幔崩坏", com.greyhat.dark_grey.component.ComponentMantleCollapse::new);
         ComponentRegistry.register("重击", (Supplier<IRPGComponent>) HeavyStrikeComponent::new);
         ComponentRegistry.register("吸血", (Supplier<IRPGComponent>) LifestealComponent::new);
         ComponentRegistry.register("超新星", (Supplier<IRPGComponent>) ComponentSupernovaSet::new);
@@ -156,6 +161,7 @@ public class DarkGrey {
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ScorchMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.PoisonMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.FractureMarkType());
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.AshScarMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ShatteredBoneMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry
             .register(new com.greyhat.dark_grey.mark.type.PositivePolarityMarkType());
@@ -305,7 +311,7 @@ public class DarkGrey {
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
             (Class) com.greyhat.dark_grey.entity.EntityMeteorFireTrail.class,
             "meteor_fire_trail",
-            19,
+            24,
             (Object) DarkGrey.instance,
             64,
             10,
@@ -313,7 +319,7 @@ public class DarkGrey {
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
             (Class) com.greyhat.dark_grey.entity.EntityHydrothermalVent.class,
             "hydrothermal_vent",
-            20,
+            25,
             (Object) DarkGrey.instance,
             64,
             10,
@@ -321,7 +327,7 @@ public class DarkGrey {
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
             (Class) com.greyhat.dark_grey.entity.EntityFlamegoldFlask.class,
             "flamegold_flask",
-            21,
+            26,
             (Object) DarkGrey.instance,
             64,
             10,
@@ -329,7 +335,7 @@ public class DarkGrey {
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
             (Class) com.greyhat.dark_grey.entity.EntityFlamegoldBurningField.class,
             "flamegold_burning_field",
-            22,
+            27,
             (Object) DarkGrey.instance,
             64,
             10,
@@ -348,6 +354,16 @@ public class DarkGrey {
             64,
             10,
             true);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityPenanceThorns.class,
+            "penance_thorns", 19, DarkGrey.instance, 64, 5, false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityKingdomArc.class,
+            "kingdom_arc", 20, DarkGrey.instance, 64, 20, false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityMartyrCloud.class,
+            "martyr_cloud", 21, DarkGrey.instance, 128, 20, false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityHeliumFlash.class,
+            "helium_flash", 22, DarkGrey.instance, 96, 20, false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityMantleWave.class,
+            "mantle_wave", 23, DarkGrey.instance, 64, 20, false);
         DarkGrey.proxy.registerRenderers();
         DarkGrey.proxy.init(event);
         DarkGrey.LOG.info("======== DarkGrey Mod: Init 阶段完成 ========");
@@ -409,6 +425,13 @@ public class DarkGrey {
         MinecraftForge.EVENT_BUS.register(absoluteDeathEventHandler);
 
         com.greyhat.dark_grey.combat.ShatteredBoneStaffCastManager.init();
+        com.greyhat.dark_grey.combat.PenanceCast.Events.register();
+        com.greyhat.dark_grey.combat.CycleRain.register();
+        com.greyhat.dark_grey.entity.EntityMantleWave.register();
+        com.greyhat.dark_grey.combat.KingdomCombat.register();
+        com.greyhat.dark_grey.combat.MartyrCast.register();
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus()
+            .register(new com.greyhat.dark_grey.event.PenanceLoginSync());
         com.greyhat.dark_grey.combat.SolarRayCastManager.init();
         com.greyhat.dark_grey.event.SolarDashTracker.register();
         com.greyhat.dark_grey.api.BeyondStarSatelliteManager.register();

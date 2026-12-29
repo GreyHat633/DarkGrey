@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
@@ -25,6 +26,7 @@ import com.greyhat.dark_grey.api.capability.IItemUseActionProvider;
 import com.greyhat.dark_grey.api.capability.IOnHit;
 import com.greyhat.dark_grey.api.capability.IOnPlayerDeath;
 import com.greyhat.dark_grey.api.capability.IOnRightClick;
+import com.greyhat.dark_grey.component.ComponentMantleCollapse;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -158,8 +160,27 @@ public class ItemRPGWeapon extends ItemSword implements IRPGItemContainer {
         }
     }
 
+    // 地幔崩坏使用通用剑模板，保留它自己的挥击间隔和动画。
+    @Override
+    public boolean onLeftClickEntity(ItemStack stack, EntityPlayer player, Entity target) {
+        if (!player.worldObj.isRemote && ComponentMantleCollapse.ID.equals(rpgItemId)) {
+            ComponentMantleCollapse skill = ComponentMantleCollapse.held(player);
+            if (skill != null) return skill.onLeftClick(stack, player);
+        }
+        return super.onLeftClickEntity(stack, player, target);
+    }
+
+    @Override
+    public boolean onEntitySwing(EntityLivingBase wielder, ItemStack stack) {
+        if (wielder.worldObj.isRemote && wielder instanceof EntityPlayer
+            && ComponentMantleCollapse.ID.equals(rpgItemId))
+            wielder.getEntityData().setLong(ComponentMantleCollapse.ANIMATION, wielder.ticksExisted + 1L);
+        return super.onEntitySwing(wielder, stack);
+    }
+
     @Override
     public ItemStack onItemRightClick(ItemStack weaponStack, World world, EntityPlayer player) {
+        if (ComponentMantleCollapse.ID.equals(rpgItemId)) return weaponStack;
         player.setItemInUse(weaponStack, this.getMaxItemUseDuration(weaponStack));
 
         ItemStack resultStack = weaponStack;
