@@ -95,12 +95,12 @@ public class BoneMeteorCastManager {
             // Check if player changed dimension or unequipped
             if (caster instanceof EntityPlayer) {
                 EntityPlayer player = (EntityPlayer) caster;
-                ItemStack inUse = player.getItemInUse();
-                if (inUse == null) {
+                if (!player.isUsingItem()) {
                     cleanUpCasterSpeed(caster);
                     it.remove();
                     continue;
                 }
+                ItemStack inUse = player.getCurrentEquippedItem();
                 boolean hasComponent = false;
                 if (inUse.getItem() instanceof com.greyhat.dark_grey.api.IRPGItemContainer) {
                     java.util.List<com.greyhat.dark_grey.api.IRPGComponent> comps = ((com.greyhat.dark_grey.api.IRPGItemContainer) inUse

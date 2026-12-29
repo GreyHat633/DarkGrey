@@ -28,6 +28,14 @@ public class ClientProxy extends CommonProxy {
             .bus()
             .register(com.greyhat.dark_grey.client.event.ClientInputEventHandler.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS
+            .register(com.greyhat.dark_grey.client.event.ClientInputEventHandler.INSTANCE);
+
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS
+            .register(com.greyhat.dark_grey.client.render.SolarRayRenderer.INSTANCE);
+        cpw.mods.fml.common.FMLCommonHandler.instance()
+            .bus()
+            .register(com.greyhat.dark_grey.client.render.SolarRayRenderer.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS
             .register(new com.greyhat.dark_grey.mark.client.render.MarkTargetPanelRenderer());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS
             .register(new com.greyhat.dark_grey.mark.client.render.MarkSelfHudRenderer());
@@ -261,6 +269,30 @@ public class ClientProxy extends CommonProxy {
         });
     }
 
+    @Override
+    public void scheduleSolarRayCastSync(final com.greyhat.dark_grey.network.SolarRayCastSyncMessage message) {
+        runOnClientThread(new Runnable() {
+
+            @Override
+            public void run() {
+                com.greyhat.dark_grey.client.render.SolarRayRenderer.INSTANCE
+                    .updateCast(message.casterEntityId, message.phaseId, message.currentTicks, message.isEnd);
+            }
+        });
+    }
+
+    @Override
+    public void scheduleSolarRayPulse(final com.greyhat.dark_grey.network.SolarRayPulseMessage message) {
+        runOnClientThread(new Runnable() {
+
+            @Override
+            public void run() {
+                com.greyhat.dark_grey.client.render.SolarRayRenderer.INSTANCE
+                    .triggerPulse(message.casterEntityId, message.isFused, message.beamLengths);
+            }
+        });
+    }
+
     private static void runOnClientThread(Runnable runnable) {
         net.minecraft.client.Minecraft.getMinecraft()
             .func_152344_a(runnable);
@@ -375,6 +407,16 @@ public class ClientProxy extends CommonProxy {
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityHeliosBurningField.class,
             new com.greyhat.dark_grey.client.render.RenderHeliosBurningField());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+            com.greyhat.dark_grey.entity.EntityMeteorFireTrail.class,
+            new com.greyhat.dark_grey.client.render.RenderInvisible());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+            com.greyhat.dark_grey.entity.EntityHydrothermalVent.class,
+            new com.greyhat.dark_grey.client.render.RenderHydrothermalVent());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+            com.greyhat.dark_grey.entity.EntityFlamegoldFlask.class,
+            new net.minecraft.client.renderer.entity.RenderSnowball(
+                cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "flamegold_flask")));
 
         // Register BeyondStarOrbitRenderer
         com.greyhat.dark_grey.client.render.BeyondStarOrbitRenderer beyondStarRenderer = new com.greyhat.dark_grey.client.render.BeyondStarOrbitRenderer();
@@ -398,6 +440,10 @@ public class ClientProxy extends CommonProxy {
         // Register Gun HUD Renderer
         net.minecraftforge.common.MinecraftForge.EVENT_BUS
             .register(com.greyhat.dark_grey.client.render.GunHudRenderer.INSTANCE);
+
+        // Register Meteor Trajectory Renderer
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS
+            .register(new com.greyhat.dark_grey.item.meteor.MeteorTrajectoryRenderer());
     }
 
     @Override

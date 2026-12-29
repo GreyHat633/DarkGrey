@@ -28,7 +28,9 @@ public final class DirectAttackClassifier {
         String type = source.damageType;
         if (type == null) return false;
 
-        if (type.startsWith("mark_") || type.startsWith("shattered_bone_") || type.equals("bone_meteor")) {
+        if (type.startsWith("mark_") || type.startsWith("shattered_bone_")
+            || type.equals("bone_meteor")
+            || type.equals("solar_ray")) {
             return false;
         }
 

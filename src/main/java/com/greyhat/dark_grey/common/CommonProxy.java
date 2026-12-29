@@ -127,6 +127,21 @@ public class CommonProxy {
             com.greyhat.dark_grey.network.MessageStopAutomaticFire.class,
             16,
             cpw.mods.fml.relauncher.Side.SERVER);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.MeteorImpactHandler.class,
+            com.greyhat.dark_grey.network.MeteorImpactMessage.class,
+            17,
+            cpw.mods.fml.relauncher.Side.SERVER);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.SolarRayCastSyncMessage.Handler.class,
+            com.greyhat.dark_grey.network.SolarRayCastSyncMessage.class,
+            18,
+            cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.SolarRayPulseMessage.Handler.class,
+            com.greyhat.dark_grey.network.SolarRayPulseMessage.class,
+            19,
+            cpw.mods.fml.relauncher.Side.CLIENT);
     }
 
     public void scheduleConfigApply(String json) {}
@@ -153,4 +168,8 @@ public class CommonProxy {
         com.greyhat.dark_grey.network.ShatteredBoneStaffCastStartMessage message) {}
 
     public void scheduleShatteredBoneCastEnd(com.greyhat.dark_grey.network.ShatteredBoneStaffCastEndMessage message) {}
+
+    public void scheduleSolarRayCastSync(com.greyhat.dark_grey.network.SolarRayCastSyncMessage message) {}
+
+    public void scheduleSolarRayPulse(com.greyhat.dark_grey.network.SolarRayPulseMessage message) {}
 }

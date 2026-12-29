@@ -70,6 +70,14 @@ public final class ServerLeftClickHandler {
                     return;
                 }
             }
+            if (component instanceof com.greyhat.dark_grey.api.capability.IBlocksVanillaEntityAttack) {
+                boolean blocks = ((com.greyhat.dark_grey.api.capability.IBlocksVanillaEntityAttack) component)
+                    .blocksVanillaEntityAttack(heldStack, event.entityPlayer);
+                if (blocks) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
         }
     }
 }

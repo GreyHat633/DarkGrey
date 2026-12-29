@@ -317,13 +317,19 @@ public class RPGItemLoader {
             } else if (isLance) {
                 DarkGrey.proxy.registerLanceRenderer(rpgItem, equippedName);
                 DarkGrey.LOG.info("Bound custom lance renderer for " + id + " using " + equippedName);
+            } else if ("meteor".equals(id)) {
+                DarkGrey.proxy.registerScaledItemRenderer(rpgItem, equippedName, 1.5F);
+                DarkGrey.LOG.info("Bound custom 1.5x scaled 3D renderer for " + id + " using " + equippedName);
             } else if ("charred_fire_staff".equals(id)) {
                 DarkGrey.proxy.registerAnimatedItemRenderer(rpgItem, equippedName, 6, 100);
-                DarkGrey.LOG.info("Bound animated inventory and 3D renderer for " + id + " using " + equippedName);
+                DarkGrey.LOG.info("Bound custom animated 3D renderer for " + id + " using " + equippedName);
             } else {
                 DarkGrey.proxy.registerItemRenderer(rpgItem, equippedName);
                 DarkGrey.LOG.info("Bound custom 3D renderer for " + id + " using " + equippedName);
             }
+        } else if ("meteor".equals(id)) {
+            DarkGrey.proxy.registerScaledItemRenderer(rpgItem, "meteor", 1.5F);
+            DarkGrey.LOG.info("Bound custom 1.5x scaled 3D renderer for " + id + " using meteor");
         }
     }
 }

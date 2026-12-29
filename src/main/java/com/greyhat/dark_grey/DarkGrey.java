@@ -128,10 +128,18 @@ public class DarkGrey {
             "赫利俄斯爆破枪",
             (java.util.function.Supplier<com.greyhat.dark_grey.api.IRPGComponent>) com.greyhat.dark_grey.component.ComponentHeliosBlastGun::new);
         ComponentRegistry.register(
+            "陨星",
+            (java.util.function.Supplier<com.greyhat.dark_grey.api.IRPGComponent>) com.greyhat.dark_grey.component.ComponentMeteor::new);
+        ComponentRegistry.register(
             "熔渣喷发器",
             (java.util.function.Supplier<com.greyhat.dark_grey.api.IRPGComponent>) com.greyhat.dark_grey.component.ComponentSlagEruptor::new);
+        ComponentRegistry.register(
+            "日耀",
+            (java.util.function.Supplier<com.greyhat.dark_grey.api.IRPGComponent>) com.greyhat.dark_grey.component.ComponentSolarRay::new);
         com.greyhat.dark_grey.api.ComponentRegistry
             .register("狼毒M271", () -> new com.greyhat.dark_grey.component.ComponentWolfsbaneM271());
+        com.greyhat.dark_grey.api.ComponentRegistry
+            .register("热液喷口", () -> new com.greyhat.dark_grey.component.ComponentHydrothermalVent());
         ComponentRegistry.register(
             "碎骨权杖",
             (Supplier<IRPGComponent>) com.greyhat.dark_grey.component.ComponentShatteredBoneStaff::new);
@@ -142,6 +150,9 @@ public class DarkGrey {
         ComponentRegistry.register(
             "粉碎骸骨",
             (Supplier<IRPGComponent>) com.greyhat.dark_grey.component.ComponentShatteredSkeletonSet::new);
+        ComponentRegistry.register(
+            "焰金瓶",
+            (Supplier<IRPGComponent>) com.greyhat.dark_grey.component.ComponentFlamegoldFlask::new);
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ScorchMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.PoisonMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.FractureMarkType());
@@ -291,6 +302,38 @@ public class DarkGrey {
             64,
             10,
             true);
+        cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
+            (Class) com.greyhat.dark_grey.entity.EntityMeteorFireTrail.class,
+            "meteor_fire_trail",
+            19,
+            (Object) DarkGrey.instance,
+            64,
+            10,
+            false);
+        cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
+            (Class) com.greyhat.dark_grey.entity.EntityHydrothermalVent.class,
+            "hydrothermal_vent",
+            20,
+            (Object) DarkGrey.instance,
+            64,
+            10,
+            false);
+        cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
+            (Class) com.greyhat.dark_grey.entity.EntityFlamegoldFlask.class,
+            "flamegold_flask",
+            21,
+            (Object) DarkGrey.instance,
+            64,
+            10,
+            true);
+        cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
+            (Class) com.greyhat.dark_grey.entity.EntityFlamegoldBurningField.class,
+            "flamegold_burning_field",
+            22,
+            (Object) DarkGrey.instance,
+            64,
+            10,
+            false);
         DarkGrey.LOG.info("======== DarkGrey Mod: 实体已注册 ========");
     }
 
@@ -366,8 +409,12 @@ public class DarkGrey {
         MinecraftForge.EVENT_BUS.register(absoluteDeathEventHandler);
 
         com.greyhat.dark_grey.combat.ShatteredBoneStaffCastManager.init();
+        com.greyhat.dark_grey.combat.SolarRayCastManager.init();
         com.greyhat.dark_grey.event.SolarDashTracker.register();
         com.greyhat.dark_grey.api.BeyondStarSatelliteManager.register();
+        com.greyhat.dark_grey.item.meteor.MeteorDashTracker.register();
+        com.greyhat.dark_grey.item.meteor.MeteorFlightTracker.register();
+        com.greyhat.dark_grey.combat.HydrothermalVentManager.register();
 
         DarkGrey.LOG.info("======== DarkGrey Mod: RPG 事件处理器已注册 ========");
     }

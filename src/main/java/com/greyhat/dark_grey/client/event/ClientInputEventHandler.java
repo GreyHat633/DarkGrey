@@ -57,4 +57,40 @@ public class ClientInputEventHandler {
             }
         }
     }
+
+    private float lastRenderYaw = 0.0f;
+    private float lastRenderPitch = 0.0f;
+    private boolean hasLastRenderRot = false;
+
+    @SubscribeEvent
+    public void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.side != Side.CLIENT) return;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        if (mc.thePlayer == null) {
+            hasLastRenderRot = false;
+            return;
+        }
+
+        boolean isFused = com.greyhat.dark_grey.client.render.SolarRayRenderer.INSTANCE
+            .isPlayerFused(mc.thePlayer.getEntityId());
+
+        if (event.phase == TickEvent.Phase.START) {
+            lastRenderYaw = mc.thePlayer.rotationYaw;
+            lastRenderPitch = mc.thePlayer.rotationPitch;
+            hasLastRenderRot = true;
+        } else if (event.phase == TickEvent.Phase.END && isFused && hasLastRenderRot) {
+            float deltaYaw = mc.thePlayer.rotationYaw - lastRenderYaw;
+            float deltaPitch = mc.thePlayer.rotationPitch - lastRenderPitch;
+
+            while (deltaYaw > 180.0F) deltaYaw -= 360.0F;
+            while (deltaYaw < -180.0F) deltaYaw += 360.0F;
+
+            float effectiveDeltaYaw = deltaYaw * 0.20F;
+            float effectiveDeltaPitch = deltaPitch * 0.20F;
+
+            mc.thePlayer.rotationYaw = lastRenderYaw + effectiveDeltaYaw;
+            mc.thePlayer.rotationPitch = net.minecraft.util.MathHelper
+                .clamp_float(lastRenderPitch + effectiveDeltaPitch, -90.0F, 90.0F);
+        }
+    }
 }

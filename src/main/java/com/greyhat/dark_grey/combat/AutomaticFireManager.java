@@ -89,8 +89,7 @@ public class AutomaticFireManager {
 
         if (eruptor == null) return false;
 
-        if (player.getItemInUse() != null && player.getItemInUse()
-            .getItem() == held.getItem()) {
+        if (player.isUsingItem()) {
             return false;
         }
 

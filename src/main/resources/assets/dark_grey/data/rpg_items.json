@@ -895,6 +895,139 @@
         }
       ],
       "enchantments": ""
+    },
+    {
+      "id": "flamegold_flask",
+      "type": "usable_item",
+      "displayName": {
+        "zh_CN": "焰金瓶",
+        "en_US": "Flamegold Flask"
+      },
+      "texture": "dark_grey:flamegold_flask",
+      "durability": 0,
+      "damage": 0,
+      "components": [
+        {
+          "name": "焰金瓶",
+          "params": {
+            "fieldRadius": 4.0,
+            "fieldDurationTicks": 200,
+            "pulseIntervalTicks": 10,
+            "pulseDamage": 30.0,
+            "scorchApplyChance": 0.25,
+            "scorchStacks": 1,
+            "projectileVelocity": 0.75,
+            "projectileInaccuracy": 1.0,
+            "projectileGravity": 0.03,
+            "projectileLifetimeTicks": 200,
+            "fieldHeight": 4.0,
+            "respectHorizontalWalls": false
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "hydrothermal_vent",
+      "type": "道具",
+      "displayName": {
+        "zh_CN": "热液喷口",
+        "en_US": "Hydrothermal Vent"
+      },
+      "texture": "dark_grey:hydrothermal_vent",
+      "durability": 0,
+      "damage": 0,
+      "components": [
+        {
+          "name": "热液喷口",
+          "params": {}
+        }
+      ],
+      "maxStackSize": 1,
+      "enchantments": ""
+    },
+    {
+      "id": "meteor",
+      "type": "剑",
+      "displayName": {
+        "zh_CN": "陨星",
+        "en_US": "Meteor"
+      },
+      "texture": "dark_grey:meteor",
+      "durability": 0,
+      "damage": 335,
+      "components": [
+        {
+          "name": "陨星",
+          "params": {
+            "baseDamage": 335.0,
+            "tapThresholdTicks": 6,
+            "maxChargeTicks": 40,
+            "minLaunchElevationDeg": 20.0,
+            "maxLaunchElevationDeg": 70.0,
+            "launchMinSpeed": 1.0,
+            "launchMaxSpeed": 3.5,
+            "trajectoryPreview": true,
+            "trajectoryPreviewMaxTicks": 100,
+            "trajectoryRenderSkipNearDistance": 1.0,
+            "landingRadius": 5.0,
+            "landingDamageMultiplier": 3.0,
+            "landingScorchStacks": 3,
+            "landingIgniteMultiplier": 1.0,
+            "cancelMeteorFallDamage": true,
+            "dashDistance": 5.0,
+            "dashImpactDamageMultiplier": 0.1,
+            "dashIgniteMultiplier": 1.0,
+            "dashReboundHorizontal": 0.8,
+            "dashReboundVertical": 0.4,
+            "dashStepHeight": 1.0,
+            "trailWidth": 1.0,
+            "trailDurationTicks": 60,
+            "trailIntervalTicks": 10,
+            "trailDamage": 40.0,
+            "trailScorchChance": 0.4,
+            "trailScorchStacks": 1,
+            "trailIgniteChance": 0.4,
+            "trailIgniteMultiplier": 1.0
+          }
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "solar_ray",
+      "type": "法杖",
+      "displayName": {
+        "zh_CN": "日耀",
+        "en_US": "Solar Ray"
+      },
+      "texture": "dark_grey:solar_ray",
+      "durability": 0,
+      "damage": 100,
+      "components": [
+        {
+          "name": "日耀",
+          "params": {
+            "initialChargeTicks": 40,
+            "aggregationStartTicks": 100,
+            "aggregationDurationTicks": 100,
+            "fusionDurationTicks": 200,
+            "pulseIntervalTicks": 16,
+            "smallDamageMultiplier": 1.0,
+            "extraBeamDamageMultiplier": 0.25,
+            "smallScorchChance": 0.6,
+            "largeDamageMultiplier": 3.0,
+            "scorchDetonationMultiplier": 0.85,
+            "movementSlowFraction": 0.8,
+            "fusedViewSlowFraction": 0.8,
+            "beamRange": 32.0,
+            "smallBeamRadius": 0.25,
+            "largeBeamRadius": 1.0,
+            "circleSpacing": 1.15
+          }
+        }
+      ],
+      "enchantments": ""
     }
   ]
 }

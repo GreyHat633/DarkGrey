@@ -51,7 +51,19 @@ public class RPGItemRenderer implements IItemRenderer {
         GL11.glEnable(GL12.GL_RESCALE_NORMAL);
 
         if (this.scale != 1.0f) {
-            GL11.glScalef(this.scale, this.scale, this.scale);
+            if (type == ItemRenderType.EQUIPPED) {
+                // Third-person: Translate pivot towards hand grip to fix handle floating when scaled
+                float offset = (this.scale - 1.0F) * 0.28F;
+                GL11.glTranslatef(-offset, -offset * 1.15F, 0.0F);
+                GL11.glScalef(this.scale, this.scale, this.scale);
+            } else if (type == ItemRenderType.EQUIPPED_FIRST_PERSON) {
+                // First-person: Translate to keep the handle in natural hand position
+                float offset = (this.scale - 1.0F) * 0.20F;
+                GL11.glTranslatef(-offset, -offset, 0.0F);
+                GL11.glScalef(this.scale, this.scale, this.scale);
+            } else {
+                GL11.glScalef(this.scale, this.scale, this.scale);
+            }
         }
 
         // UV coordinates for a full, non-atlased texture

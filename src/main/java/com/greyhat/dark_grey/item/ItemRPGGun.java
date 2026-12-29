@@ -185,7 +185,7 @@ public class ItemRPGGun extends ItemSword implements IRPGItemContainer {
 
         // If the player is not already "using" the item after the handler chain,
         // begin the reload sequence by entering the use state.
-        if (player.getItemInUse() == null) {
+        if (!player.isUsingItem()) {
             player.setItemInUse(resultStack, this.getMaxItemUseDuration(resultStack));
         }
         return resultStack;

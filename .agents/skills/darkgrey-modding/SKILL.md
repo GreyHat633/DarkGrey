@@ -297,3 +297,9 @@ $env:Path="$env:JAVA_HOME\bin;$env:Path"
 - **JIT 链接错误：** 即使你在通用代码（如 onUsingTick）中通过 if (world.isRemote) 限制了执行逻辑，服务端的 JIT 编译器/验证器在尝试验证该方法时，只要遇到 World.spawnParticle 相关的指令，都会因为找不到方法签名而直接抛出 java.lang.NoSuchMethodError。这会导致主线程当场中断，服务器彻底死锁或崩溃。
 - **强制规范：** **严禁**在武器或实体的通用逻辑（如 onUsingTick, onHit, onUpdate）中直接调用 world.spawnParticle 或 player.worldObj.spawnParticle。
 - **正确做法：** 必须统一使用系统级的代理方法 com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(...)。该方法在 CommonProxy 中有占位定义以保证服务端验证通过，在 ClientProxy 中重写以实现真正的粒子效果。
+- **同类陷阱方法：** 除了 World.spawnParticle 之外，以下 EntityPlayer 方法同样被标记为 @SideOnly(Side.CLIENT)，在专用服务器上会被物理剥离，调用即崩：
+  - player.getItemInUse() — 用 player.isUsingItem() + player.getCurrentEquippedItem() 替代
+  - player.getItemInUseCount() — 禁止在通用代码中使用
+  - player.getItemInUseDuration() — 禁止在通用代码中使用
+- **安全方法：** player.isUsingItem() 没有 @SideOnly 注解，两端均可安全调用。
+- **检查要点：** 任何在 onItemRightClick、onUsingTick、onPlayerStoppedUsing、ServerTickEvent 或实体 onUpdate 中对 EntityPlayer 的调用，都必须确认目标方法不带 @SideOnly(Side.CLIENT) 注解。

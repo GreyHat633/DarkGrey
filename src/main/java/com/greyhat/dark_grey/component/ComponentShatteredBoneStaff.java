@@ -48,8 +48,11 @@ public class ComponentShatteredBoneStaff
             .getAsInt() : 60;
         maxCastTicks = json.has("maxCastTicks") ? json.get("maxCastTicks")
             .getAsInt() : 160;
-        circleRadius = json.has("circleRadius") ? json.get("circleRadius")
-            .getAsFloat() : 4.0f;
+        // The staff's spell circle is a fixed design value.  Clamp stale generated
+        // configs as well as the missing-key fallback so another item build cannot
+        // silently restore the old radius of 4.
+        circleRadius = json.has("circleRadius") ? Math.max(10.0f, json.get("circleRadius")
+            .getAsFloat()) : 10.0f;
         pulseIntervalTicks = json.has("pulseIntervalTicks") ? json.get("pulseIntervalTicks")
             .getAsInt() : 10;
         fractureMarkId = json.has("fractureMarkId") ? json.get("fractureMarkId")

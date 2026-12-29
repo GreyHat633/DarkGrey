@@ -122,6 +122,17 @@ public final class RPGDamageSources {
         return source instanceof ScorchDetonationDamageSource;
     }
 
+    public static DamageSource causeSolarRayDamage(EntityLivingBase caster, float scorchIgnitionMultiplier) {
+        if (caster instanceof EntityPlayer) {
+            return new SolarRayDamageSource((EntityPlayer) caster, scorchIgnitionMultiplier);
+        }
+        return new SolarRayMobDamageSource(caster, scorchIgnitionMultiplier);
+    }
+
+    public static boolean isSolarRayDamage(DamageSource source) {
+        return source instanceof SolarRayDamageSource || source instanceof SolarRayMobDamageSource;
+    }
+
     /**
      * Deals damage to the target without triggering Minecraft's invulnerability frames (i-frames).
      * This ensures that DOT effects (like Poison) do not block the player's normal melee attacks.
@@ -179,6 +190,44 @@ public final class RPGDamageSources {
         private ScorchDetonationDamageSource(EntityPlayer player) {
             super("scorch_detonate", player);
             this.setExplosion();
+        }
+    }
+
+    public static final class SolarRayDamageSource extends EntityDamageSource {
+
+        private final float scorchIgnitionMultiplier;
+
+        public SolarRayDamageSource(EntityPlayer player, float scorchIgnitionMultiplier) {
+            super("solar_ray", player);
+            this.scorchIgnitionMultiplier = scorchIgnitionMultiplier;
+        }
+
+        public float getScorchIgnitionMultiplier() {
+            return scorchIgnitionMultiplier;
+        }
+    }
+
+    public static final class SolarRayMobDamageSource extends EntityDamageSource {
+
+        private final float scorchIgnitionMultiplier;
+
+        public SolarRayMobDamageSource(EntityLivingBase mob, float scorchIgnitionMultiplier) {
+            super("solar_ray", mob);
+            this.scorchIgnitionMultiplier = scorchIgnitionMultiplier;
+        }
+
+        public float getScorchIgnitionMultiplier() {
+            return scorchIgnitionMultiplier;
+        }
+    }
+
+    public static DamageSource causeHydrothermalVentDamage(EntityLivingBase owner) {
+        if (owner instanceof EntityPlayer) {
+            return new net.minecraft.util.EntityDamageSource("hydrothermal_vent", owner);
+        } else if (owner != null) {
+            return new net.minecraft.util.EntityDamageSource("hydrothermal_vent", owner);
+        } else {
+            return new net.minecraft.util.DamageSource("hydrothermal_vent");
         }
     }
 }

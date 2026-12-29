@@ -21,6 +21,7 @@ import com.greyhat.dark_grey.api.RPGItemDataManager;
 import com.greyhat.dark_grey.api.RPGItemStackSync;
 import com.greyhat.dark_grey.api.capability.IAttributeModifier;
 import com.greyhat.dark_grey.api.capability.IHasTooltip;
+import com.greyhat.dark_grey.api.capability.IItemUseActionProvider;
 import com.greyhat.dark_grey.api.capability.IOnHit;
 import com.greyhat.dark_grey.api.capability.IOnPlayerDeath;
 import com.greyhat.dark_grey.api.capability.IOnRightClick;
@@ -42,6 +43,7 @@ public class ItemRPGWeapon extends ItemSword implements IRPGItemContainer {
     private List<com.greyhat.dark_grey.api.capability.IOnHeldTick> heldTickHandlers;
     private List<com.greyhat.dark_grey.api.capability.IOnWeaponUsingTick> weaponUsingTickHandlers;
     private List<com.greyhat.dark_grey.api.capability.IOnPlayerStoppedUsing> playerStoppedUsingHandlers;
+    private List<IItemUseActionProvider> itemUseActionProviders;
 
     private final String rpgItemId;
 
@@ -66,6 +68,7 @@ public class ItemRPGWeapon extends ItemSword implements IRPGItemContainer {
             .filterByCapability(components, com.greyhat.dark_grey.api.capability.IOnWeaponUsingTick.class);
         this.playerStoppedUsingHandlers = IRPGComponent
             .filterByCapability(components, com.greyhat.dark_grey.api.capability.IOnPlayerStoppedUsing.class);
+        this.itemUseActionProviders = IRPGComponent.filterByCapability(components, IItemUseActionProvider.class);
     }
 
     @Override
@@ -134,6 +137,7 @@ public class ItemRPGWeapon extends ItemSword implements IRPGItemContainer {
             .filterByCapability(newComponents, com.greyhat.dark_grey.api.capability.IOnWeaponUsingTick.class);
         this.playerStoppedUsingHandlers = IRPGComponent
             .filterByCapability(newComponents, com.greyhat.dark_grey.api.capability.IOnPlayerStoppedUsing.class);
+        this.itemUseActionProviders = IRPGComponent.filterByCapability(newComponents, IItemUseActionProvider.class);
     }
 
     @Override
@@ -163,6 +167,28 @@ public class ItemRPGWeapon extends ItemSword implements IRPGItemContainer {
             resultStack = handler.onRightClick(resultStack, world, player);
         }
         return resultStack;
+    }
+
+    @Override
+    public net.minecraft.item.EnumAction getItemUseAction(ItemStack stack) {
+        if (itemUseActionProviders != null) {
+            for (IItemUseActionProvider provider : itemUseActionProviders) {
+                net.minecraft.item.EnumAction action = provider.getUseAction(stack);
+                if (action != null) {
+                    return action;
+                }
+            }
+        }
+        return super.getItemUseAction(stack);
+    }
+
+    @Override
+    public int getMaxItemUseDuration(ItemStack stack) {
+        int baseDuration = super.getMaxItemUseDuration(stack);
+        if (baseDuration <= 0 && this.weaponUsingTickHandlers != null && !this.weaponUsingTickHandlers.isEmpty()) {
+            return 72000;
+        }
+        return baseDuration;
     }
 
     @Override

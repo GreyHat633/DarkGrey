@@ -26,9 +26,9 @@ tooltip.erebus.cooldown=Cooldown: %s seconds
 tooltip.erebus.chance_five=%s%% chance to apply %s stacks of poison
 tooltip.erebus.chance_two=%s%% chance to apply %s stacks of poison
 tooltip.erebus.chance_base=%s%% chance to apply %s stack of poison
-message.erebus.cast=§5[Erebus] Curse radius %s; applied %s poison stacks.
-message.erebus.reset=§5[Erebus] Curse domain has contracted, radius reset to %s
-message.erebus.cooldown=§5[Erebus] Skill is on cooldown, please wait %s seconds.
+message.erebus.cast=?5[Erebus] Curse radius %s; applied %s poison stacks.
+message.erebus.reset=?5[Erebus] Curse domain has contracted, radius reset to %s
+message.erebus.cooldown=?5[Erebus] Skill is on cooldown, please wait %s seconds.
 message.erebus.mark_unavailable=Erebus could not find mark type: %s
 
 item.dark_grey:corruption_bomb.name=Corruption Bomb
@@ -82,3 +82,4 @@ item.bone_cannon.name=Bone Cannon
 item.dark_grey_bone_cannon.name=Bone Cannon
 
 item.dark_grey:helios_blast_gun.name=Helios Blast Gun
+item.dark_grey.flamegold_flask.name=Flamegold Flask
