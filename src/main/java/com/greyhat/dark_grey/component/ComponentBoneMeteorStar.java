@@ -172,29 +172,7 @@ public class ComponentBoneMeteorStar
 
     @Override
     public void onUsingTick(ItemStack stack, EntityPlayer player, int count) {
-        if (player.worldObj.isRemote) {
-            for (int i = 0; i < 2; i++) {
-                double angle = player.worldObj.rand.nextDouble() * 2.0 * Math.PI;
-                double r = 1.0 + player.worldObj.rand.nextDouble() * 0.5;
-                double px = player.posX + Math.cos(angle) * r;
-                double py = player.boundingBox.minY + player.worldObj.rand.nextDouble() * 2.0;
-                double pz = player.posZ + Math.sin(angle) * r;
-
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                    player.worldObj,
-                    "portal",
-                    px,
-                    py,
-                    pz,
-                    (player.posX - px) * 0.1,
-                    (player.boundingBox.minY + 1.0 - py) * 0.1,
-                    (player.posZ - pz) * 0.1);
-                if (player.worldObj.rand.nextBoolean()) {
-                    com.greyhat.dark_grey.DarkGrey.proxy
-                        .spawnParticle(player.worldObj, "enchantmenttable", px, py, pz, 0, 0.05, 0);
-                }
-            }
-        }
+        // The client draws the channel using the interpolated item use time.
     }
 
     @Override

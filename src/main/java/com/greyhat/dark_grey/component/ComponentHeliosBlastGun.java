@@ -157,7 +157,7 @@ public class ComponentHeliosBlastGun
         }
 
         if (!world.isRemote) {
-            GunMagazineHelper.setLoadedAmmo(weaponStack, 0);
+            GunMagazineHelper.setLoadedAmmo(weaponStack, ammo-com.greyhat.dark_grey.combat.GunGear.spent(player,ammo));
 
             // Raycast in cone
             Vec3 look = player.getLookVec();
@@ -240,13 +240,13 @@ public class ComponentHeliosBlastGun
                             + " hurtResist="
                             + target.hurtResistantTime);
 
-                    DamageSource src = DamageSource.causePlayerDamage(player);
-                    if (target.attackEntityFrom(src, dmg)) {
+                    DamageSource src = new net.minecraft.util.EntityDamageSource("grey_pellet",player).setProjectile();
+                    if (com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, src, dmg)) {
                         int scorchStacks = MarkManager.getStacks(target, ScorchMarkType.ID);
                         if (scorchStacks > 0) {
                             // Scorch Detonation logic (base damage is 10 per stack)
                             float detonationDamage = scorchStacks * 10.0f * 1.25f;
-                            target.attackEntityFrom(
+                            com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target,
                                 DamageSource.causePlayerDamage(player)
                                     .setExplosion(),
                                 detonationDamage);

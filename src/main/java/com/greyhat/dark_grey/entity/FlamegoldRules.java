@@ -55,18 +55,12 @@ public final class FlamegoldRules {
     }
 
     public static void spawnParticles(EntityFlamegoldBurningField f) {
-        for (int i = 0; i < 8; i++) {
-            double a = ((f.ticksExisted * 0.05D) + (i * Math.PI * 0.25D)) % (Math.PI * 2.0D);
-            DarkGrey.proxy.spawnParticle(f.worldObj, (i % 2 == 0) ? "flame" : "crit",
-                f.posX + Math.cos(a) * f.fieldRadius, f.posY + 0.1D, f.posZ + Math.sin(a) * f.fieldRadius,
-                -Math.sin(a) * 0.03D, 0.02D, Math.cos(a) * 0.03D);
-        }
-        if (isPulseTick(f.ticksExisted, f.pulseIntervalTicks)) {
-            for (int i = 0; i < 24; i++) {
-                double a = i * Math.PI * 2.0D / 24.0D, s = (f.fieldRadius / (double) f.pulseIntervalTicks) * 0.9D;
-                DarkGrey.proxy.spawnParticle(f.worldObj, "flame", f.posX, f.posY + 0.1D, f.posZ, Math.cos(a) * s, 0.02D, Math.sin(a) * s);
-            }
-        }
+        // 地火和脉冲由渲染器批量绘制。只留少量上浮的原版火星。
+        if (f.ticksExisted % 4 != 0) return;
+        double a = f.ticksExisted * 2.4;
+        double r = f.fieldRadius * .72;
+        DarkGrey.proxy.spawnParticle(f.worldObj, "flame", f.posX + Math.cos(a)*r,
+            f.posY+.14, f.posZ + Math.sin(a)*r, .01, .055, .01);
     }
 
     public static void pulseDamage(EntityFlamegoldBurningField f) {

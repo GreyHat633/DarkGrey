@@ -130,6 +130,7 @@ public class ItemRPGArmor extends ItemArmor implements IRPGItemContainer {
     public void addInformation(final ItemStack armorStack, final EntityPlayer player, final List tooltipLines,
         final boolean showAdvanced) {
         super.addInformation(armorStack, player, tooltipLines, showAdvanced);
+        com.greyhat.dark_grey.combat.GunGear.describe(rpgItemId,tooltipLines);
         for (final IHasTooltip handler : this.tooltipHandlers) {
             handler.addTooltipLines(armorStack, player, tooltipLines, showAdvanced);
         }
@@ -206,6 +207,11 @@ public class ItemRPGArmor extends ItemArmor implements IRPGItemContainer {
         ItemStack stack, int slot) {
         if (rpgItemId.startsWith("supernova_") && slot >= 0 && slot < 4) {
             return com.greyhat.dark_grey.client.render.SupernovaArmorModel.forSlot(slot);
+        }
+        int suit=com.greyhat.dark_grey.combat.GunGear.type(rpgItemId);
+        if(suit>0 && slot>=0 && slot<4)return com.greyhat.dark_grey.client.render.SupernovaArmorModel.gunner(slot,suit);
+        if (rpgItemId.startsWith("shattered_skeleton_") && slot >= 0 && slot < 4) {
+            return com.greyhat.dark_grey.client.render.SupernovaArmorModel.boneSlot(slot);
         }
         return super.getArmorModel(wearer, stack, slot);
     }

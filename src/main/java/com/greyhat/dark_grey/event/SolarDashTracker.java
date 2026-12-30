@@ -1,7 +1,8 @@
 package com.greyhat.dark_grey.event;
 
 import java.util.Map;
-import java.util.WeakHashMap;
+
+import com.google.common.collect.MapMaker;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraftforge.common.MinecraftForge;
@@ -16,10 +17,47 @@ import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
 /** Short-lived server/client state for the current SolarFlare dash only. */
 public final class SolarDashTracker {
 
-    private static final Map<EntityPlayer, Boolean> HIT_PLAYERS = new WeakHashMap<>();
     private static final SolarDashTracker INSTANCE = new SolarDashTracker();
 
+    // Entity.equals 只比较实体编号。单人存档的客户端和内置服会共用编号，
+    // weakKeys 按对象身份区分两端，同时允许已离线的玩家被回收。
+    private static final Map<EntityPlayer, Boolean> HIT_PLAYERS = new MapMaker().weakKeys().makeMap();
+    // getItemInUse() is client-only in Forge 1.7.10. Track the original stack by identity.
+    private static final Map<EntityPlayer, net.minecraft.item.ItemStack> HELD = new MapMaker().weakKeys().makeMap();
+    private static void remember(EntityPlayer player) {
+        net.minecraft.item.ItemStack stack = player.getHeldItem();
+        if (stack != null && !HELD.containsKey(player)) HELD.put(player, stack);
+    }
+    private static final Map<EntityPlayer, Float> STEPS = new MapMaker().weakKeys().makeMap();
+    private static final Map<EntityPlayer, net.minecraft.util.Vec3> CENTRES = new MapMaker().weakKeys().makeMap();
+
+    /** 保存本次冲刺实际经过的位置，避免用预计速度提前判伤。 */
+    public static synchronized net.minecraft.util.Vec3 sample(EntityPlayer p,net.minecraft.util.Vec3 now) {
+        return CENTRES.put(p,now);
+    }
+
     private SolarDashTracker() {}
+
+    public static synchronized void beginStep(EntityPlayer player) {
+        remember(player);
+        if (!STEPS.containsKey(player)) STEPS.put(player, player.stepHeight);
+        player.stepHeight = Math.max(1.0F,player.stepHeight);
+    }
+
+    private static void restoreStep(EntityPlayer player) {
+        Float previous = STEPS.remove(player);
+        if (previous != null && player.stepHeight == 1.0F) player.stepHeight = previous;
+    }
+
+    @SubscribeEvent
+    public void onTick(cpw.mods.fml.common.gameevent.TickEvent.PlayerTickEvent event) {
+        if (event.phase != cpw.mods.fml.common.gameevent.TickEvent.Phase.END) return;
+        EntityPlayer p = event.player;
+        synchronized (SolarDashTracker.class) {
+            if (!STEPS.containsKey(p) && !HIT_PLAYERS.containsKey(p) && !HELD.containsKey(p)) return;
+            if (!p.isUsingItem() || p.getHeldItem() != HELD.get(p)) clear(p);
+        }
+    }
 
     public static void register() {
         MinecraftForge.EVENT_BUS.register(INSTANCE);
@@ -30,7 +68,7 @@ public final class SolarDashTracker {
 
     public static synchronized void clear(EntityPlayer player) {
         if (player != null) {
-            HIT_PLAYERS.remove(player);
+            HELD.remove(player); HIT_PLAYERS.remove(player); CENTRES.remove(player); restoreStep(player);
         }
     }
 
@@ -40,16 +78,11 @@ public final class SolarDashTracker {
 
     public static synchronized void markHit(EntityPlayer player) {
         if (player != null) {
-            HIT_PLAYERS.put(player, Boolean.TRUE);
+            remember(player); HIT_PLAYERS.put(player, Boolean.TRUE); CENTRES.remove(player); restoreStep(player);
         }
     }
 
-    private static void clearLifecycle(EntityPlayer player) {
-        clear(player);
-        if (player != null) {
-            player.stepHeight = 0.5F;
-        }
-    }
+    private static void clearLifecycle(EntityPlayer player) { clear(player); }
 
     @SubscribeEvent
     public void onLivingDeath(LivingDeathEvent event) {

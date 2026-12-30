@@ -55,6 +55,9 @@ public final class MarkManager {
                 0,
                 "Client Side");
         }
+        if ((com.greyhat.dark_grey.mark.type.DepthMark.blocked(target,markId) || com.greyhat.dark_grey.mark.type.MealWard.blocks(target,markId))) {
+            return new MarkApplyResult(false,false,false,false,0,context.getRequestedStacks(),0,0,"Meal protection");
+        }
         if (context.getRequestedStacks() <= 0) {
             return new MarkApplyResult(
                 false,
@@ -168,7 +171,11 @@ public final class MarkManager {
             DarkGrey.LOG.error("Error during mark apply logic for " + markId, e);
         }
 
-        syncMark(
+        // Some marks reset their stacks or kill the target during onApplied.
+        // Never resurrect an already removed mark on the client.
+        boolean present = container.getMark(markId) == instance;
+        newStacks = present ? instance.getStacks() : 0;
+        if (present) syncMark(
             target,
             instance,
             type,
@@ -266,6 +273,7 @@ public final class MarkManager {
             remove(target, markId, MarkRemovalReason.COMMAND);
             return;
         }
+        if ((com.greyhat.dark_grey.mark.type.DepthMark.blocked(target,markId) || com.greyhat.dark_grey.mark.type.MealWard.blocks(target,markId))) return;
         MarkContainer container = MarkContainer.get(target);
         if (container == null) return;
 

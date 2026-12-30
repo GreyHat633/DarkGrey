@@ -13,6 +13,9 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 public class CommonProxy {
+    public void openJournal(boolean collect) {}
+    public void journalReply(com.greyhat.dark_grey.network.JournalSync state){}
+    public void ignisReleased(int caster,int age) {}
 
     public void preInit(FMLPreInitializationEvent event) {
         Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
@@ -49,6 +52,8 @@ public class CommonProxy {
 
     public void registerGunRenderer(Item item, String id, String texture) {}
 
+    public Object brewery(com.greyhat.dark_grey.brew.BrewContainer c){return null;}
+    public Object optics(net.minecraft.entity.player.EntityPlayer p){return null;}
     public void registerNetworkHandlers() {
         DarkGrey.NETWORK.registerMessage(
             com.greyhat.dark_grey.network.ConfigSyncHandler.class,
@@ -170,9 +175,19 @@ public class CommonProxy {
             com.greyhat.dark_grey.network.SolarRayPulseMessage.class,
             24,
             cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.FrostMessage.Handler.class,
+            com.greyhat.dark_grey.network.FrostMessage.class, 25, cpw.mods.fml.relauncher.Side.CLIENT);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.FrostInput.Handler.class,
+            com.greyhat.dark_grey.network.FrostInput.class, 26, cpw.mods.fml.relauncher.Side.SERVER);
+        DarkGrey.NETWORK.registerMessage(
+            com.greyhat.dark_grey.network.SunLaunchInput.Handler.class,
+            com.greyhat.dark_grey.network.SunLaunchInput.class, 27, cpw.mods.fml.relauncher.Side.SERVER);
     }
 
     public void scheduleWeaponBurst(com.greyhat.dark_grey.network.WeaponBurstMessage message) {}
+    public void scheduleFrost(com.greyhat.dark_grey.network.FrostMessage message) {}
 
     public void scheduleKingdomDash(com.greyhat.dark_grey.network.KingdomDashMessage message) {}
 

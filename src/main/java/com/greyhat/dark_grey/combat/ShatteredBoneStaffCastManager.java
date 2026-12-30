@@ -39,6 +39,59 @@ public class ShatteredBoneStaffCastManager {
         MinecraftForge.EVENT_BUS.register(this);
     }
 
+    // 单人模式两个逻辑端各自持有定身点。开始蓄力即生效，不依赖法阵渲染和药水。
+    private static final Map<EntityPlayer, Hold> CLIENT_HOLDS = new java.util.WeakHashMap<>();
+    private static final Map<EntityPlayer, Hold> SERVER_HOLDS = new java.util.WeakHashMap<>();
+    private static final class Hold {
+        final double x, z;
+        final int dimension, slot;
+        final net.minecraft.item.ItemStack stack;
+        double feet;
+        Hold(EntityPlayer p, net.minecraft.item.ItemStack item) {
+            x=p.posX; z=p.posZ; feet=p.boundingBox.minY;
+            dimension=p.dimension; slot=p.inventory.currentItem; stack=item;
+        }
+        void anchor(EntityPlayer p) {
+            p.motionX=p.motionZ=0;
+            p.moveForward=p.moveStrafing=0;
+            if (p.motionY>0) p.motionY=0;
+            feet=Math.min(feet,p.boundingBox.minY);
+            if (p.posX!=x || p.posZ!=z || p.boundingBox.minY>feet+1e-6)
+                p.setPosition(x,feet+p.posY-p.boundingBox.minY,z);
+        }
+    }
+    private static Map<EntityPlayer,Hold> holds(EntityPlayer p) {
+        return p.worldObj.isRemote ? CLIENT_HOLDS : SERVER_HOLDS;
+    }
+    public static void lock(EntityPlayer p, net.minecraft.item.ItemStack stack) {
+        if (!p.isEntityAlive() || p.isRiding() || p.isPlayerSleeping()) {
+            p.clearItemInUse();
+            return;
+        }
+        Hold h = new Hold(p,stack);
+        holds(p).put(p,h);
+        h.anchor(p);
+    }
+    public static void unlock(EntityPlayer p) { holds(p).remove(p); }
+    public static boolean locked(EntityPlayer p) { return holds(p).containsKey(p); }
+
+    @SubscribeEvent
+    public void holdTick(TickEvent.PlayerTickEvent event) {
+        EntityPlayer p=event.player;
+        Hold h=holds(p).get(p);
+        if(h==null) return;
+        double dx=p.posX-h.x,dz=p.posZ-h.z;
+        if (!p.isUsingItem() || !p.isEntityAlive() || p.dimension!=h.dimension || p.isRiding()
+            || p.isPlayerSleeping() || p.inventory.currentItem!=h.slot || p.getCurrentEquippedItem()!=h.stack
+            || dx*dx+dz*dz>16 || p.boundingBox.minY>h.feet+4) {
+            unlock(p);
+            if(p.getCurrentEquippedItem()==h.stack && p.isUsingItem()) p.clearItemInUse();
+            if(!p.worldObj.isRemote) endCast(p);
+            return;
+        }
+        h.anchor(p);
+    }
+
     public void startCast(EntityLivingBase caster, ShatteredBoneStaffCastState state) {
         if (caster.worldObj.isRemote) return;
 
@@ -92,7 +145,7 @@ public class ShatteredBoneStaffCastManager {
             }
 
             // Check teleport or large movement cancel
-            double distSq = caster.getDistanceSq(state.anchorX, state.anchorY, state.anchorZ);
+            double distSq = caster.getDistanceSq(state.anchorX, Math.max(caster.posY,state.anchorY), state.anchorZ);
             if (distSq > state.teleportCancelThresholdSq) {
                 endCastInternal(state);
                 it.remove();
@@ -127,12 +180,6 @@ public class ShatteredBoneStaffCastManager {
                 } else if (caster.motionY > 0) {
                     caster.motionY = 0;
                 }
-            }
-
-            // Potion effects are part of the positional lock and must not suppress movement when disabled.
-            if (state.lockCasterPosition) {
-                caster.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 5, 7, true));
-                caster.addPotionEffect(new PotionEffect(Potion.jump.id, 5, 128, true));
             }
 
             state.currentTicks++;

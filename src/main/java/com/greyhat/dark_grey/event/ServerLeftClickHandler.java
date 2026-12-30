@@ -23,6 +23,14 @@ public final class ServerLeftClickHandler {
 
     private static final ConcurrentMap<UUID, Boolean> REQUESTS = new ConcurrentHashMap<>();
 
+    // 与原物品左键请求分开。相同 tick 的重复联动最多处理一次，弱键不会保留已离线的玩家。
+    private static final ConcurrentMap<EntityPlayerMP, Boolean> SUN = new com.google.common.collect.MapMaker()
+        .weakKeys().makeMap();
+
+    public static void requestSun(EntityPlayerMP player) {
+        if (player != null) SUN.put(player, Boolean.TRUE);
+    }
+
     public static void request(EntityPlayerMP player) {
         if (player != null) {
             REQUESTS.put(player.getUniqueID(), Boolean.TRUE);
@@ -34,6 +42,9 @@ public final class ServerLeftClickHandler {
         if (event.phase != TickEvent.Phase.END || event.player.worldObj.isRemote) {
             return;
         }
+        if (SUN.remove(event.player) != null) {
+            com.greyhat.dark_grey.component.ComponentUndergroundSun.launchAlongside(event.player);
+        }
         if (REQUESTS.remove(event.player.getUniqueID()) == null || !event.player.isEntityAlive()) {
             return;
         }
@@ -43,6 +54,14 @@ public final class ServerLeftClickHandler {
             return;
         }
 
+        if (heldStack.getItem() instanceof com.greyhat.dark_grey.item.ItemDepthGun) {
+            ((com.greyhat.dark_grey.item.ItemDepthGun)heldStack.getItem()).trigger(heldStack,event.player);
+            return;
+        }
+        if (heldStack.getItem() instanceof com.greyhat.dark_grey.item.ItemDepthRelic) {
+            ((com.greyhat.dark_grey.item.ItemDepthRelic)heldStack.getItem()).swing(heldStack,event.player);
+            return;
+        }
         IRPGItemContainer container = (IRPGItemContainer) heldStack.getItem();
         for (IRPGComponent component : container.getAllComponents()) {
             if (component instanceof IOnLeftClick) {

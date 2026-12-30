@@ -13,6 +13,7 @@ public class ClientInputEventHandler {
     public static final ClientInputEventHandler INSTANCE = new ClientInputEventHandler();
 
     private boolean wasAttackKeyDown = false;
+    private boolean requestedAutoFire;
 
     private ClientInputEventHandler() {}
 
@@ -21,8 +22,7 @@ public class ClientInputEventHandler {
         if (event.phase == TickEvent.Phase.START && event.side == Side.CLIENT) {
             if (event.player instanceof EntityClientPlayerMP) {
                 EntityClientPlayerMP clientPlayer = (EntityClientPlayerMP) event.player;
-                if (com.greyhat.dark_grey.client.render.ShatteredBoneCircleRenderer.INSTANCE
-                    .hasActiveCast(clientPlayer.getEntityId())) {
+                if (com.greyhat.dark_grey.combat.ShatteredBoneStaffCastManager.locked(clientPlayer)) {
                     if (clientPlayer.movementInput != null) {
                         clientPlayer.movementInput.moveForward = 0.0f;
                         clientPlayer.movementInput.moveStrafe = 0.0f;
@@ -47,13 +47,21 @@ public class ClientInputEventHandler {
                             .equals(((com.greyhat.dark_grey.api.IRPGItemContainer) held.getItem()).getRpgItemId())) {
                             com.greyhat.dark_grey.DarkGrey.NETWORK
                                 .sendToServer(new com.greyhat.dark_grey.network.MessageStartAutomaticFire());
+                            requestedAutoFire = true;
                         }
                     }
-                } else if (!isKeyDown && wasAttackKeyDown) {
+                } else if (!isKeyDown && requestedAutoFire) {
+                    requestedAutoFire = false;
                     com.greyhat.dark_grey.DarkGrey.NETWORK
                         .sendToServer(new com.greyhat.dark_grey.network.MessageStopAutomaticFire());
                 }
                 wasAttackKeyDown = isKeyDown;
+            } else {
+                if (requestedAutoFire && mc.thePlayer != null && mc.getNetHandler() != null) {
+                    com.greyhat.dark_grey.DarkGrey.NETWORK.sendToServer(
+                        new com.greyhat.dark_grey.network.MessageStopAutomaticFire());
+                }
+                requestedAutoFire = wasAttackKeyDown = false;
             }
         }
     }

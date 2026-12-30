@@ -173,6 +173,7 @@ public class ItemRPGGun extends ItemSword implements IRPGItemContainer {
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if(SightSlot.accepts(stack))return stack;
         // First let IOnRightClick handlers run 鈥斺€?they may intercept for firing.
         ItemStack resultStack = stack;
         boolean intercepted = false;
@@ -221,6 +222,7 @@ public class ItemRPGGun extends ItemSword implements IRPGItemContainer {
         for (IHasTooltip handler : tooltipHandlers) {
             handler.addTooltipLines(weaponStack, player, tooltipLines, showAdvanced);
         }
+        if(SightSlot.accepts(weaponStack))com.greyhat.dark_grey.client.render.DepthHud.tips(weaponStack,tooltipLines);
     }
 
     // 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓

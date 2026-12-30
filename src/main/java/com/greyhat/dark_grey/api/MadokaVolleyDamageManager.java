@@ -111,7 +111,7 @@ public final class MadokaVolleyDamageManager {
             || !CombatTargeting.canDamage(shooter, target, false)) {
             return;
         }
-        target.attackEntityFrom(RPGDamageSources.causeArrowDamage(pending.projectile, shooter), pending.damage);
+        com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, RPGDamageSources.causeArrowDamage(pending.projectile, shooter), pending.damage);
     }
 
     private static float safeAdd(float left, float right) {

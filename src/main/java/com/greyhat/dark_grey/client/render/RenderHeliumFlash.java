@@ -39,57 +39,120 @@ public final class RenderHeliumFlash extends Render {
             Minecraft.getMinecraft().getTextureManager().bindTexture(GAS);
             if (e.solar) {
                 double since = age - Math.ceil(e.impactDistance() / e.speed);
-                puff(e, x, y, z, age, Math.max(0, since), 41, density, 1);
+                solarBurst(e, x, y, z, age, Math.max(0, since), density);
             } else {
-                for (int i = 0; i < e.lanes; i++) {
-                    for (int n = 0; n < e.nodes(i); n++) {
-                        double since = age - e.delay - e.step * n;
-                        double d = Math.min(e.reach[i], n + 1);
-                        double reveal = MartyrCloudMesh.ease((age - n * Math.min(0.65, e.delay * 0.45 / e.length)) / 2.0);
-                        if (reveal == 0 || since >= EntityHeliumFlash.FADE) continue;
-                        puff(e, x + e.dx[i] * d, y + e.dy[i] * d, z + e.dz[i] * d, age, since,
-                            53 * n + 571 * i, density, reveal);
-                    }
-                }
+                dust(e,x,y,z,age,density);
             }
         } finally {
             GL11.glPopAttrib();
         }
     }
 
-    private static void puff(EntityHeliumFlash e, double x, double y, double z, double age, double since,
-        int seed, double density, double reveal) {
+    private static void dust(EntityHeliumFlash e,double x,double y,double z,double t,double density) {
+        // 把整条粉尘投到相同的相机基底。三条轨道共用一次星云和一次星芒绘制。
+        net.minecraft.client.renderer.entity.RenderManager rm=net.minecraft.client.renderer.entity.RenderManager.instance;
+        double ay=Math.toRadians(rm.playerViewY),ax=Math.toRadians(rm.playerViewX);
+        double cy=Math.cos(ay),sy=Math.sin(ay),cx=Math.cos(ax),sx=Math.sin(ax);
+        Tessellator m=Tessellator.instance;
+        GL11.glPushMatrix();
+        try {
+            RelicFx.faceCamera();
+            for(int pass=0;pass<2;pass++) {
+                if(pass==0) GL11.glEnable(GL11.GL_TEXTURE_2D);
+                else GL11.glDisable(GL11.GL_TEXTURE_2D);
+                m.startDrawingQuads();m.setBrightness(0xf000f0);
+                for(int lane=0;lane<e.lanes;lane++) for(int n=0;n<e.nodes(lane);n++) {
+                    double since=t-e.delay-e.step*n;
+                    double reveal=MartyrCloudMesh.ease((t-n*Math.min(.65,e.delay*.45/e.length))/2);
+                    if(since>=EntityHeliumFlash.FADE || reveal<=0) continue;
+                    double d=Math.min(e.reach[lane],n+1);
+                    double px=x+e.dx[lane]*d,py=y+e.dy[lane]*d,pz=z+e.dz[lane]*d;
+                    double distance=Math.sqrt(px*px+py*py+pz*pz);
+                    if(distance<.12 || distance>64) continue;
+                    double alignment=Math.abs(px*e.dx[0]+py*e.dy[0]+pz*e.dz[0])/distance;
+                    double axial=MartyrCloudMesh.ease((alignment-.77)/.18);
+                    double fade=reveal*Math.min(1,distance/2.4)*(e.enhanced?.67:1)*(1-.71*axial);
+                    if(since<0) fade*=1-.60*axial*MartyrCloudMesh.ease((distance-6)/4);
+                    double w=cy*pz-sy*px;
+                    cloud(m,pass,cy*px+sy*pz,cx*py+sx*w,cx*w-sx*py,t,since,lane,n,fade,
+                        distance>24?density*.3:density,e.enhanced,e.scorch,e.radius);
+                }
+                m.draw();
+            }
+        } finally {GL11.glPopMatrix();}
+    }
+
+    static void cloud(Tessellator m,int pass,double x,double y,double z,double age,double since,
+                      int lane,int n,double fade,double density,boolean enhanced,boolean scorch,double radius) {
+        double t=MartyrCloudMesh.clamp(since/EntityHeliumFlash.FADE);
+        double burst=1-Math.pow(1-t,3),size=.48+burst*.52;
+        double a=n*2.417+lane*.72+age*.068;
+        x+=.087*Math.cos(a);y+=.109*Math.sin(a);
+        int color=enhanced?(lane==0?0xad79ff:lane==1?0x658eff:0xff6fc5):0x6b9cff;
+        int hot=scorch?0xffcf5e:0xd6faff;
+        double light=fade*(1-t)*(since<0?.65+.14*Math.cos(a):1);
+        if(pass==0) {
+            for(int i=0;i<(density>.4?3:2);i++) {
+                double ang=i==1?-a:a+i*2.1;
+                double u=Math.cos(ang)*size*(1.04-.14*i),v=Math.sin(ang)*size*(1.04-.14*i);
+                double ox=x+.18*size*Math.sin(ang+i),oy=y+.20*size*Math.cos(ang*2+i);
+                m.setColorRGBA_I(i==0?color:i==1?0x976aff:hot,(int)(165*light));
+                m.addVertexWithUV(ox-u+v,oy-v-u,z,0,1);
+                m.addVertexWithUV(ox+u+v,oy+v-u,z,1,1);
+                m.addVertexWithUV(ox+u-v,oy+v+u,z,1,0);
+                m.addVertexWithUV(ox-u-v,oy-v+u,z,0,0);
+            }
+            return;
+        }
+        double flare=since<0?Math.max(0,1+since/4):Math.max(0,1-since/5);
+        star(m,x,y,z,.042+size*.45*flare,hot,(int)(241*light));
+        if(since>=0) {
+            int steps=density>.4?14:7;
+            for(int i=0;i<steps;i++) {
+                double f=i/(double)steps,r=radius*(.11+.89*burst),ang=f*AstralFx.TAU;
+                double dx=Math.rint(Math.cos(ang)*r*16)/16,dy=Math.rint(Math.sin(ang)*r*16)/16;
+                star(m,x+dx,y+dy,z,.044+.053*flare,i%3==0?hot:color,(int)(202*light));
+                for(int j=-1;j<=1;j+=2) {
+                    double b=age*.31+4.5*f+j*Math.PI/2;
+                    double q=r*(.12+.66*f);
+                    double w=.019+.034*(1-f);
+                    double u=x+q*Math.cos(b),v=y+q*Math.sin(b);
+                    m.setColorRGBA_I(i%4==0?hot:color,(int)(185*light*(1-f*.53)));
+                    m.addVertex(u-w,v-w,z);m.addVertex(u+w,v-w,z);m.addVertex(u+w,v+w,z);m.addVertex(u-w,v+w,z);
+                }
+            }
+        } else for(int i=0;i<(int)(density*6);i++) {
+            double b=a+2.4*i,d=.11+.32*MartyrCloudMesh.random(n*17+i);
+            star(m,x+d*Math.cos(b),y+d*Math.sin(b),z,.033,i%2==0?color:hot,(int)(180*light));
+        }
+    }
+
+    private static void solarBurst(EntityHeliumFlash e, double x, double y, double z, double age, double since,
+        double density) {
+        int seed=41;
         double distance = Math.sqrt(x * x + y * y + z * z);
         if (distance < 0.12 || since >= EntityHeliumFlash.FADE) return;
-        // 正对长粉尘链时降低远处尚未引爆的星云亮度，保留近处爆闪和侧面观感。
-        double alignment = Math.abs((x * e.dx[0] + y * e.dy[0] + z * e.dz[0]) / distance);
-        double axial = e.solar ? 0 : MartyrCloudMesh.ease((alignment - 0.77) / 0.18);
-        double fade = reveal * Math.min(1, distance / 2.4) * (e.enhanced && !e.solar ? 0.67 : 1)
-            * (1 - 0.71 * axial);
-        if (!e.solar && since < 0 && distance > 6) {
-            fade *= 1 - 0.6 * axial * MartyrCloudMesh.ease((distance - 6) / 4);
-        }
+        double fade=Math.min(1,distance/2.4);
         double t = MartyrCloudMesh.clamp(since / EntityHeliumFlash.FADE);
         double burst = 1 - Math.pow(1 - t, 3);
-        double size = e.solar ? e.radius : 0.49 * reveal + 0.52 * burst;
+        double size = e.radius;
         double a = seed + age * 0.064;
-        int cool = e.solar ? 0xFF5824 : e.enhanced ? 0xFF68C9 : 0x669BFF;
-        int hot = e.solar || e.scorch ? 0xFFCE58 : 0xCDF9FF;
+        int cool=0xff5824,hot=0xffce58;
         GL11.glPushMatrix();
         try {
             GL11.glTranslated(x, y, z);
             GL11.glRotated(Math.toDegrees(Math.atan2(-x, -z)), 0, 1, 0);
             GL11.glRotated(Math.toDegrees(Math.asin(y / distance)), 1, 0, 0);
-            if (!e.solar) GL11.glTranslated(0.095 * Math.cos(a), 0.12 * Math.sin(a), 0);
+
             Tessellator m = Tessellator.instance;
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             m.startDrawingQuads();
             m.setBrightness(0xF000F0);
-            double light = fade * (1 - t) * (since < 0 ? 0.62 + 0.17 * Math.cos(a) : 1);
+            double light = fade * (1 - t);
             for (int i = 0; i < 3; i++) {
                 double angle = i == 1 ? -a : a + i * 2.1;
                 double r = size * (1.05 - 0.14 * i);
-                m.setColorRGBA_I(i == 0 ? cool : i == 1 && !e.solar ? 0xBC6AFF : hot, (int) (165 * light));
+                m.setColorRGBA_I(i == 0 ? cool : hot, (int) (165 * light));
                 double u = Math.cos(angle) * r, v = Math.sin(angle) * r;
                 double ox = 0.22 * r * Math.sin(angle + i), oy = 0.27 * r * Math.cos(2 * angle + i);
                 m.addVertexWithUV(ox-u+v, oy-v-u, 0, 0, 1);
@@ -116,14 +179,14 @@ public final class RenderHeliumFlash extends Render {
             }
             double flare = since < 0 ? Math.max(0, 1 + since / 4) : Math.max(0, 1 - since / 5);
             star(m, 0, 0, 0.04, size * (0.09 + 0.28 * flare), hot, (int) (214 * light));
-            int limit = (int) ((e.solar ? 68 : 16) * density);
+            int limit = (int) (68 * density);
             for (int i = 0; i < limit; i++) {
                 double b = a + 2.39996 * i;
                 double f = MartyrCloudMesh.random(i + seed);
                 double d = (0.22 + 0.83 * f) * (size * 0.65 + burst * e.radius * 0.95);
                 double px = Math.cos(b) * d, py = Math.sin(b) * d - t * t * 0.42;
                 double pulse = 0.55 + 0.45 * Math.sin(b + age * 0.31);
-                star(m, px, py, d * Math.cos(i * 17) * 0.6, (0.015 + 0.047 * pulse) * (e.solar ? 2 : 1),
+                star(m, px, py, d * Math.cos(i * 17) * 0.6, (0.015 + 0.047 * pulse) * 2,
                     i % 3 == 0 ? hot : cool, (int) (222 * light * pulse));
             }
             m.draw();

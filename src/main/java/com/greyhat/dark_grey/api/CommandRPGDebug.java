@@ -24,16 +24,8 @@ public class CommandRPGDebug extends CommandBase {
             sender.addChatMessage(new ChatComponentText("§aForce reloaded RPG items from JSON!"));
         }
 
-        RPGItemDataManager.ItemConfig config = RPGItemDataManager.getInstance()
-            .getConfig("vampire_blade");
-        if (config == null) {
-            sender.addChatMessage(new ChatComponentText("§cvampire_blade config is null!"));
-            return;
-        }
-        sender.addChatMessage(new ChatComponentText("§eVampire Blade Config:"));
-        sender.addChatMessage(new ChatComponentText("§e- Damage: " + config.damage));
-        sender.addChatMessage(new ChatComponentText("§e- Durability: " + config.durability));
-        sender.addChatMessage(new ChatComponentText("§e- Enchants: " + config.enchantments));
+        int count = RPGItemDataManager.getInstance().getAllConfigs().size();
+        sender.addChatMessage(new ChatComponentText("§aLoaded RPG items: " + count));
     }
 
     @Override

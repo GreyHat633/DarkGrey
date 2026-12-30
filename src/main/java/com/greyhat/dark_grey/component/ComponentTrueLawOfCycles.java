@@ -61,7 +61,10 @@ public final class ComponentTrueLawOfCycles
             player.clearItemInUse();
             return stack;
         }
-        if (!world.isRemote) WeaponBurstMessage.cycle(player,0,requiredCharge);
+        if (!world.isRemote) {
+            WeaponBurstMessage.cycle(player,0,requiredCharge);
+            world.playSoundAtEntity(player,"portal.portal",.20F,1.32F);
+        }
         return stack;
     }
 
@@ -95,7 +98,7 @@ public final class ComponentTrueLawOfCycles
         if (player.onGround || !player.isEntityAlive() || CycleRain.busy(player)) return;
         if (world.isRemote) {
             CycleRain.localLock(player,8);
-            if (random) player.playSound("random.levelup",1,.5f);
+
             return;
         }
         int slot=ammunition(player);
@@ -107,7 +110,7 @@ public final class ComponentTrueLawOfCycles
                              : CycleRain.launch(player,damage,radius,seconds);
         if (!fired) return;
         if (!player.capabilities.isCreativeMode) player.inventory.decrStackSize(slot,1);
-        world.playSoundAtEntity(player,random ? "random.orb" : "random.bow",1,random ? 1.18f : .97f);
+        world.playSoundAtEntity(player,"dig.glass",.28F,random ? .93F : 1.32F);
     }
     @Override
     public void addTooltipLines(ItemStack stack, EntityPlayer player, List<String> tooltip, boolean advanced) {

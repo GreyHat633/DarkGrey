@@ -62,7 +62,7 @@ public class EntityAuraTorrent extends Entity {
         double motionY = target.motionY;
         double motionZ = target.motionZ;
         DamageSource source = RPGDamageSources.causeCasterMagicDamage(caster);
-        boolean damaged = source != null && target.attackEntityFrom(source, damage);
+        boolean damaged = source != null && com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, source, damage);
 
         target.motionX = motionX;
         target.motionY = motionY;

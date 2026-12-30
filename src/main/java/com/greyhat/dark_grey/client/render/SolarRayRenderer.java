@@ -145,13 +145,20 @@ public class SolarRayRenderer {
             boolean near = x*x+y*y+z*z < 32*32;
             float yaw = e.prevRotationYaw+MathHelper.wrapAngleTo180_float(e.rotationYaw-e.prevRotationYaw)*pt;
             float pitch = e.prevRotationPitch+(e.rotationPitch-e.prevRotationPitch)*pt;
-            push(x,y,z);
+            if (x*x+y*y+z*z>96*96) continue;
+            pushSmooth(x,y,z);
             try {
                 GL11.glRotatef(-yaw,0,1,0);
                 GL11.glRotatef(pitch,1,0,0);
                 GL11.glTranslated(0,0,1.5);
+                boolean own=mc.gameSettings.thirdPersonView == 0 && who == mc.thePlayer;
+                GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
                 begin();
-                arrays(cast,pt,near,mc.gameSettings.thirdPersonView == 0 && who == mc.thePlayer);
+                layers(cast,pt,near,own,true);
+                T.draw();
+                GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE);
+                begin();
+                layers(cast,pt,near,own,false);
                 T.draw();
             } finally {
                 pop();
@@ -159,7 +166,7 @@ public class SolarRayRenderer {
         }
     }
 
-    private static void arrays(ClientCastData data, double pt, boolean near, boolean firstPerson) {
+    private static void layers(ClientCastData data, double pt, boolean near, boolean firstPerson, boolean base) {
         double t = data.currentTicks + (data.closing < 0 ? pt : 0);
         double fade = data.closing < 0 ? 1 : 1-ease((data.closing+pt)/6);
         double aggregate = data.phaseId == 3 ? 1 : data.phaseId < 2 ? 0 : ease((t-100)/100);
@@ -174,13 +181,13 @@ public class SolarRayRenderer {
                 double x = (1.5-i)*1.15*(1-aggregate);
                 double radius = .504*open*(1-.30*aggregate+.033*Math.sin(t*.24+i));
                 double a = alpha*open*(1-fuse);
-                dial(x,radius,(i%2==0?1:-1)*t*.036,a,near,false);
-                if (power > 0) ray(x,length(data,i,pt),.142,t+i*5,power*(1-fuse),flash,near,firstPerson);
+                dial(x,radius,(i%2==0?1:-1)*t*.036,a,near,false,base);
+                if (!base && power > 0) ray(x,length(data,i,pt),.142,t+i*5,power*(1-fuse),flash,near,firstPerson);
             }
         }
         if (fuse > 0) {
-            dial(0,(firstPerson ? .80 : 1.26)*(.4+.6*fuse+.04*flash),t*.018,alpha*fuse,near,true);
-            ray(0,length(data,0,pt),.19+.61*fuse,t,power*fuse,flash,near,firstPerson);
+            dial(0,(firstPerson ? .80 : 1.26)*(.4+.6*fuse+.04*flash),t*.018,alpha*fuse,near,true,base);
+            if (!base) ray(0,length(data,0,pt),.19+.61*fuse,t,power*fuse,flash,near,firstPerson);
         }
     }
 
@@ -190,74 +197,121 @@ public class SolarRayRenderer {
         return Math.min(data.visibleLength, data.visibleLength*(1-a)+Math.max(0,data.beamLengths[i])*a);
     }
 
-    private static void dial(double x,double r,double turn,double a,boolean near,boolean fused) {
-        int n = near ? 64 : 32;
-        ring(x,0,0,r*.74,r*1.14,n,0xff600b,0,a*.085);
-        ring(x,0,0,r*.98,r*1.17,n,0xff6411,.25*a,0);
-        ring(x,0,0,r*.971,r,n,0xffbb3d,.95*a,.5*a);
-        ring(x,0,0,r*.862,r*.875,n,0xfff5ac,.8*a,.66*a);
-        ring(x,0,0,r*.56,r*.583,n,0xff7824,.45*a,.86*a);
-        ring(x,0,0,r*.3,r*.45,n,0xffaf1c,.28*a,0);
-        for (int k=0;k<12;k++) {
-            double p = turn+k*TAU/12, c=Math.cos(p), s=Math.sin(p);
-            double d = k%3==0 ? .221 : .11;
-            kite(x+c*r,s*r,0,p,d*r,.044*r,0xffdf7a,a);
-            if (near) {
-                double b = p+TAU/24;
-                kite(x+Math.cos(b)*r*.93,Math.sin(b)*r*.93,0,b,.04*r,.013*r,0xffb636,a);
-                double q = k*TAU/12-turn*1.56;
-                kite(x+Math.cos(q)*r*.65,Math.sin(q)*r*.65,0,q,.15*r,.035*r,0xff9524,.80*a);
+    // Two passes: a narrow, translucent bronze engraving followed by luminous inlays.
+    private static void dial(double x,double r,double turn,double a,boolean near,boolean fused,boolean base) {
+        if (a<.004 || r<.002) return;
+        int n=near?72:36, petals=fused?12:8;
+        if(base) {
+            ring(x,0,0,r*.73,r*.99,n,0x3d1611,.32*a,.76*a);
+            ring(x,0,0,r*.32,r*.52,n,0x762508,.50*a,0);
+            for(int i=0;i<petals;i++) {
+                double p=turn+i*TAU/petals;
+                kite(x+Math.cos(p)*r*.94,Math.sin(p)*r*.94,0,p,.28*r,.097*r,0x682109,a*.66);
+            }
+            return;
+        }
+        ring(x,0,0,.56*r,1.05*r,n,0xfa4109,0,.23*a);
+        ring(x,0,0,.98*r,1.43*r,n,0xff580a,.34*a,0);
+        ring(x,0,.024*r,.952*r,.974*r,n,0xffd380,.87*a,.44*a);
+        ring(x,0,.024*r,.754*r,.773*r,n,0xff9c37,.48*a,.72*a);
+        ring(x,0,.04*r,.375*r,.56*r,n,0xff460a,.54*a,0);
+        ring(x,0,.04*r,.342*r,.38*r,n,0xffdc94,a,.25*a);
+        for(int i=0;i<petals;i++) {
+            double p=turn+i*TAU/petals,c=Math.cos(p),s=Math.sin(p);
+            double shine=.67+.32*Math.sin(3*p+turn*2);
+            double len=r*((i%2==0?.36:.21)+.044*Math.sin(turn*7+i*11));
+            double u=x+c*r*.96,v=s*r*.96;
+            // Tapered rays with a shaded side and hairline-bright edge.
+            color(0xff6516,.78*a);
+            v(u-c*.21*r,v-s*.21*r,0); v(u+s*.074*r,v-c*.074*r,.045*r);
+            color(0xffc86e,.08*a);
+            v(u+c*len+s*.075*r,v+s*len-c*.075*r,.12*r);
+            color(0xff9123,shine*a); v(u-s*.074*r,v+c*.074*r,.045*r);
+            RelicFx.line(u-c*.14*r,v-s*.14*r,.015*r,u+c*len+s*.075*r,v+s*len-c*.075*r,
+                .12*r,.013*r,0xfff4bd,a,.13*a);
+            star(u,v,.06*r,r*.082*(1+shine*.36),p,0xffedb4,a);
+            double b=i*TAU/petals-turn*.58;
+            double ax=x+Math.cos(b)*r*.72,ay=Math.sin(b)*r*.72;
+            for(int sign=-1;sign<=1;sign+=2) {
+                double q=b+sign*TAU/(petals*2);
+                double bx=x+Math.cos(q)*r*.456,by=Math.sin(q)*r*.456;
+                RelicFx.line(ax,ay,.04*r,bx,by,.082*r,.0095*r,0xffd786,.9*a,.41*a);
+            }
+            kite(ax,ay,.07*r,b,.077*r,.028*r,0xffbd5d,a);
+            if(!near) continue;
+            for(int j=1;j<6;j++) {
+                double k=p+j*TAU/(petals*6);
+                double d=j==3?.083:.034;
+                kite(x+.86*r*Math.cos(k),.86*r*Math.sin(k),.035*r,k,d*r,.010*r,0xffda87,shine*a);
+            }
+            // Counter-rotating filigree in the inner annulus.
+            double lastX=ax,lastY=ay;
+            for(int j=1;j<=6;j++) {
+                double f=j/6.,q=b+TAU*f/petals,rr=r*(.72-.13*Math.sin(Math.PI*f));
+                double xx=x+Math.cos(q)*rr,yy=Math.sin(q)*rr;
+                RelicFx.line(lastX,lastY,.046*r,xx,yy,.046*r,.0065*r,0xff7814,a*.83,a*.79);
+                lastX=xx; lastY=yy;
             }
         }
-        int points = fused ? 8 : 6;
-        for (int k=0;k<points;k++) {
-            double p = k*TAU/points-turn*.52;
-            double b = p+TAU*(fused ? 3 : 2)/points;
-            double dx=.008*r*(Math.sin(p)-Math.sin(b)),dy=.008*r*(Math.cos(b)-Math.cos(p));
-            double x1=x+.80*r*Math.cos(p),y1=.80*r*Math.sin(p);
-            double x2=x+.80*r*Math.cos(b),y2=.80*r*Math.sin(b);
-            color(0xffc54c,.68*a);
-            v(x1+dx,y1+dy,0);v(x2+dx,y2+dy,0);v(x2-dx,y2-dy,0);v(x1-dx,y1-dy,0);
-            star(x1,y1,0,.093*r,p,0xfff8c4,a);
-        }
-        ring(x,0,0,0,r*.38,24,0xff9a12,.54*a,0);
-        star(x,0,0,r*.39,-turn,0xfff8ba,a);
+        ring(x,0,0,0,.38*r,24,0xff7517,.41*a,0);
+        star(x,0,0,.33*r,-turn,0xffeeb9,.78*a);
     }
 
     private static void ray(double x,double len,double radius,double t,double alpha,double pulse,
         boolean near,boolean firstPerson) {
-        if (len < .01 || alpha <= .002) return;
-        double r = radius*(1+.04*Math.sin(t*.43)+.13*pulse);
-        int sides = near ? 16 : 8;
-        // Keep the sightline readable when the local caster looks straight down the beam.
-        double a = alpha*(firstPerson ? (x==0 ? .115 : .40) : .87);
-        tube(x,0,len,r*1.16,r*1.07,sides,0xff440a,a*.13,a*.04);
-        tube(x,0,len,r*.76,r*.81,sides,0xff8e0d,a*.22,a*.13);
-        tube(x,0,len,r*.38,r*.34,sides,0xffda49,a*.58,a*.39);
-        tube(x,0,len,r*.155,r*.125,sides,0xfffce2,a,a*.95);
-        if (near) {
-            for(int i=0;i<3;i++) {
-                double angle = t*.12+i*TAU/3;
-                double c = Math.cos(angle), s = Math.sin(angle);
-                double k = .72*r;
-                double z = ((t*.045+i*.333)%1)*len;
-                double end = Math.min(len,z+2.6);
-                color(0xffe49d,alpha*(firstPerson?.24:.8));
-                v(x+k*c,k*s,z);v(x+k*c-.061*r*s,k*s+.061*r*c,z);
-                v(x+.8*k*c-.024*r*s,.8*k*s+.024*r*c,end);v(x+.8*k*c,.8*k*s,end);
-                ring(x,0,z,.92*r,1.1*r,20,0xffb426,a*.56,0);
+        if(len<.01 || alpha<=.002) return;
+        double r=radius*(1+.025*Math.sin(t*.43)+.14*pulse);
+        double a=alpha*(firstPerson?(x==0?.084:.30):.81);
+        // Crossed sheets with transverse falloff avoid solid concentric tube silhouettes.
+        int planes=near?3:2;
+        for(int i=0;i<planes;i++) {
+            double p=Math.PI*i/planes+.13;
+            sheet(x,len,p,1.36*r,0xff3c05,a*.125);
+            sheet(x,len,p,.62*r,0xff9d19,a*.31);
+            sheet(x,len,p,.235*r,0xffffc9,a*.96);
+        }
+        int lanes=near?(radius>.35?11:6):3;
+        int segments=Math.max(3,Math.min(near?25:10,(int)Math.ceil(len*1.2)));
+        for(int i=0;i<lanes;i++) {
+            double b=i*TAU/lanes+t*.071, px=0,py=0,pz=0,w=0,light=0;
+            double c=Math.cos(b),s=Math.sin(b);
+            for(int j=0;j<=segments;j++) {
+                double f=(double)j/segments,z=len*f;
+                double flow=z*1.7-t*.64+i*13.2, wave=Math.sin(flow);
+                double d=r*(.56+.19*wave+.12*Math.sin(z*.87+t*.25+i));
+                double side=.26*r*Math.cos(.93*z-t*.22+i);
+                double u=x+c*d-s*side,v=s*d+c*side;
+                double ww=r*(.044+.028*wave),k=a*(.45+.37*Math.cos(flow*.71)+.13*pulse);
+                if(j>0) {
+                    int rgb=i%3==0?0xff6515:0xffdb76;
+                    color(rgb,light); v(px-s*w,py+c*w,pz); v(px+s*w,py-c*w,pz);
+                    color(rgb,k); v(u+s*ww,v-c*ww,z); v(u-s*ww,v+c*ww,z);
+                }
+                px=u;py=v;pz=z;w=ww;light=k;
             }
         }
-        double hit = Math.max(.001,len-.042);
-        ring(x,0,hit,0,2.2*r,20,0xff7512,alpha*.58,0);
-        star(x,0,hit,r*(1.3+pulse),t*.05,0xffe98b,alpha);
-        if (near && len < 30.49) {
-            for (int i=0;i<12;i++) {
-                double u = (t*.087+i*.271)%1;
-                double b = i*2.4, d = r*(.42+u*2.6);
-                kite(x+d*Math.cos(b),d*Math.sin(b),Math.max(0,hit-u*.66),b,
-                    .055+r*.14,.019+r*.018,0xffc646,alpha*(1-u));
-            }
+        double hit=Math.max(.001,len-.044);
+        boolean surface=len<30.49;
+        double edge=firstPerson && x==0?.14:1;
+        double strength=alpha*edge*(surface?1:.27);
+        ring(x,0,hit,0,2.45*r,28,0xff500a,strength*.61,0);
+        star(x,0,hit,r*(1.3+pulse),t*.05,0xffed9c,strength);
+        if(!near || !surface) return;
+        for(int i=0;i<16;i++) {
+            double f=(t*.087+i*.273)%1,b=i*2.4+.1*Math.sin(i*8.1);
+            double d=r*(.33+f*(1.65+Math.sin(i)));
+            double u=x+d*Math.cos(b),v=d*Math.sin(b)-f*f*.33,z=Math.max(0,hit-f*.68);
+            kite(u,v,z,b,.038+r*.23*(1-f),.015+r*.023,0xffc34c,strength*(1-f));
+        }
+    }
+
+    private static void sheet(double x,double len,double p,double w,int rgb,double strength) {
+        double u=Math.cos(p)*w,v=Math.sin(p)*w;
+        for(int side=-1;side<=1;side+=2) {
+            color(rgb,strength);
+            v(x,0,0); v(x,0,len);
+            color(rgb,0);
+            v(x+u*side,v*side,len); v(x+u*side,v*side,0);
         }
     }
 

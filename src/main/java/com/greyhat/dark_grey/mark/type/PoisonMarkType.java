@@ -167,6 +167,11 @@ public class PoisonMarkType extends AbstractMarkType {
             } else {
                 target.attackEntityFrom(RPGDamageSources.causeMarkDamage(getId(), source), damage);
             }
+            if(source instanceof net.minecraft.entity.player.EntityPlayer && target.isEntityAlive()
+                && com.greyhat.dark_grey.combat.GunGear.pieces((net.minecraft.entity.player.EntityPlayer)source,5)==4
+                && source.getRNG().nextFloat()<.2F){
+                RPGDamageSources.dealDamageWithoutInvulnerability(target,RPGDamageSources.causeMarkDamage(getId(),source),damage);
+            }
         } finally {
             target.motionX = prevMotionX;
             target.motionY = prevMotionY;

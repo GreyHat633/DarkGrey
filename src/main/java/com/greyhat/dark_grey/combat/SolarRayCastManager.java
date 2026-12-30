@@ -303,7 +303,7 @@ public class SolarRayCastManager {
             float damageMultiplier = state.smallDamageMultiplier + state.extraBeamDamageMultiplier * (beamCount - 1);
             float directDamage = state.weaponDamage * damageMultiplier;
 
-            boolean hit = target.attackEntityFrom(
+            boolean hit = com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target,
                 RPGDamageSources.causeSolarRayDamage(caster, state.scorchDetonationMultiplier),
                 directDamage);
 
@@ -390,7 +390,7 @@ public class SolarRayCastManager {
             if (isEntityHitByBeam(target, start, end, state.largeBeamRadius)) {
                 float directDamage = state.weaponDamage * state.largeDamageMultiplier;
 
-                boolean hit = target.attackEntityFrom(
+                boolean hit = com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target,
                     RPGDamageSources.causeSolarRayDamage(caster, state.scorchDetonationMultiplier),
                     directDamage);
 

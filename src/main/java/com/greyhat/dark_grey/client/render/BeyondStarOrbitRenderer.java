@@ -6,7 +6,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.AxisAlignedBB;
 
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
+
 
 import com.greyhat.dark_grey.api.BeyondStarOrbitMath;
 import com.greyhat.dark_grey.api.BeyondStarSatelliteManager;
@@ -21,12 +21,6 @@ public class BeyondStarOrbitRenderer {
         | GL11.GL_TEXTURE_BIT
         | GL11.GL_TRANSFORM_BIT;
     private final Frustrum renderFrustum = new Frustrum();
-    private static final net.minecraft.util.ResourceLocation SPHERE_TEXTURE = new net.minecraft.util.ResourceLocation(
-        "dark_grey",
-        "textures/entity/beyond_star_satellite.png");
-    private static final net.minecraft.util.ResourceLocation RING_TEXTURE = new net.minecraft.util.ResourceLocation(
-        "dark_grey",
-        "textures/entity/beyond_star_satellite_ring.png");
 
     @SubscribeEvent
     public void onRenderWorldLast(net.minecraftforge.client.event.RenderWorldLastEvent event) {
@@ -46,24 +40,18 @@ public class BeyondStarOrbitRenderer {
             for (Object obj : mc.theWorld.playerEntities) {
                 if (obj instanceof EntityPlayer) {
                     EntityPlayer player = (EntityPlayer) obj;
-                    int count = BeyondStarSatelliteManager.getCount(player);
+                    if(player.getDistanceSq(tx,ty,tz)>64*64) continue;
+                    BeyondStarSatelliteManager orbit = BeyondStarSatelliteManager.get(player);
+                    if (orbit == null) continue;
+                    int count = orbit.getCount();
                     if (count > 0) {
+                        double fade = AstralFx.ease(orbit.fadeProgress(pt));
+                        if (fade >= 1) continue;
                         for (int i = 0; i < count; i++) {
                             double[] pos = BeyondStarOrbitMath
                                 .getOrbitPosition(player, i, count, player.ticksExisted, pt, true);
                             if (isVisible(pos[0], pos[1], pos[2])) {
-                                drawStar(pos[0], pos[1], pos[2], player.ticksExisted + pt);
-
-                                // Drop magma-like particles from the satellite (scaled down lava)
-                                if (Math.random() < 0.04) {
-                                    net.minecraft.client.particle.EntityFX fx = new net.minecraft.client.particle.EntityLavaFX(
-                                        mc.theWorld,
-                                        pos[0],
-                                        pos[1],
-                                        pos[2]);
-                                    fx.multipleParticleScaleBy(0.3F);
-                                    mc.effectRenderer.addEffect(fx);
-                                }
+                                RenderBeyondStarSatellite.star(pos[0],pos[1],pos[2],player.ticksExisted+pt+i*5,fade);
                             }
                         }
                     }
@@ -77,41 +65,6 @@ public class BeyondStarOrbitRenderer {
     }
 
     private boolean isVisible(double x, double y, double z) {
-        AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5);
-        return this.renderFrustum.isBoundingBoxInFrustum(bounds);
-    }
-
-    private void drawStar(double x, double y, double z, float ticks) {
-        GL11.glPushMatrix();
-        GL11.glTranslated(x, y, z);
-        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glDisable(GL11.GL_LIGHTING);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glDepthMask(true);
-        GL11.glEnable(GL11.GL_CULL_FACE);
-
-        GL11.glRotatef(20.0f, 0.0f, 0.0f, 1.0f);
-        GL11.glRotatef(ticks * 2.0f, 0.0f, 1.0f, 0.0f);
-
-        Minecraft.getMinecraft()
-            .getTextureManager()
-            .bindTexture(SPHERE_TEXTURE);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-
-        float sphereRadius = 0.25f;
-
-        GL11.glPushMatrix();
-        GL11.glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-        SphereDisplayList.draw(sphereRadius);
-        GL11.glPopMatrix();
-
-        GL11.glDepthMask(false);
-        // Ring rendering removed based on user feedback
-
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GL11.glDepthMask(true);
-        GL11.glPopMatrix();
+        return renderFrustum.isBoundingBoxInFrustum(AxisAlignedBB.getBoundingBox(x-.64,y-.64,z-.64,x+.64,y+.64,z+.64));
     }
 }

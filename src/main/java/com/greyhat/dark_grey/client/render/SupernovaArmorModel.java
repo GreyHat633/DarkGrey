@@ -19,25 +19,94 @@ public final class SupernovaArmorModel extends ModelBiped implements IItemRender
         IRIS=0x9866f5, GOLD=0xe6a756, LIGHT=0xffdf99, ICE=0x5ce6ff, STAR=0xe8fbff;
     private static final String[] NAMES = {"helmet","chestplate","leggings","boots"};
     private static final SupernovaArmorModel[] PIECES = new SupernovaArmorModel[4];
+    private static final SupernovaArmorModel[] BONES = new SupernovaArmorModel[4];
+
+    public static SupernovaArmorModel boneSlot(int slot) {
+        if (BONES[slot] == null) BONES[slot] = new SupernovaArmorModel(slot, true);
+        return BONES[slot];
+    }
 
     public static SupernovaArmorModel forSlot(int slot) {
-        if (PIECES[slot] == null) PIECES[slot]=new SupernovaArmorModel(slot);
+        if (PIECES[slot] == null) PIECES[slot]=new SupernovaArmorModel(slot, false);
         return PIECES[slot];
     }
 
+    private static final SupernovaArmorModel[][] GUNS=new SupernovaArmorModel[5][4];
+    public static SupernovaArmorModel gunner(int slot,int suit){
+        if(GUNS[suit-1][slot]==null)GUNS[suit-1][slot]=new SupernovaArmorModel(slot,suit);
+        return GUNS[suit-1][slot];
+    }
+    private SupernovaArmorModel(int slot,int suit){
+        super(0);this.slot=slot;
+        TacticalArmor.build(slot,suit,center,left,right);
+    }
+    private static EntityPlayer tracked;
+    private static int rendered;
+    // 一些玩家渲染替换会略过 Forge 的自定义盔甲通道，只补画本帧缺少的部件。
+    public static final class ArmorPass {
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void before(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
+            tracked=event.entityPlayer;
+            rendered=0;
+        }
+
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void parts(net.minecraftforge.client.event.RenderPlayerEvent.Specials.Pre event) {
+            EntityPlayer p=event.entityPlayer;
+            if (p!=tracked || p.isInvisible()) return;
+            ModelBiped pose=event.renderer.modelBipedMain;
+            if (pose==null) return;
+            for(int i=0;i<4;i++) {
+                if((rendered & (1<<i))!=0) continue;
+                ItemStack item=p.inventory.armorInventory[3-i];
+                if(item==null || !(item.getItem() instanceof com.greyhat.dark_grey.api.IRPGItemContainer)) continue;
+                String id=((com.greyhat.dark_grey.api.IRPGItemContainer)item.getItem()).getRpgItemId();
+                boolean bone = ("shattered_skeleton_"+NAMES[i]).equals(id);
+                int suit=com.greyhat.dark_grey.combat.GunGear.type(id);
+                if (suit==0 && !bone && !("supernova_"+NAMES[i]).equals(id)) continue;
+                SupernovaArmorModel piece=suit>0?gunner(i,suit):bone ? boneSlot(i) : forSlot(i);
+                FacetMesh.push();
+                try {
+                    if(i<3) part(i==0?pose.bipedHead:pose.bipedBody,piece.center,.0625f);
+                    if(i>0) {
+                        part(i==1?pose.bipedLeftArm:pose.bipedLeftLeg,piece.left,.0625f);
+                        part(i==1?pose.bipedRightArm:pose.bipedRightLeg,piece.right,.0625f);
+                    }
+                    rendered|=1<<i;
+                } finally { GL11.glPopAttrib(); }
+            }
+        }
+
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void end(net.minecraftforge.client.event.RenderPlayerEvent.Post event) {
+            tracked=null;
+        }
+    }
+
     public static void registerIcons() {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new ArmorPass());
         for (int i=0;i<NAMES.length;i++) {
             Item item = GameRegistry.findItem("dark_grey","supernova_"+NAMES[i]);
             if (item!=null) MinecraftForgeClient.registerItemRenderer(item,forSlot(i));
+            for(int t=1;t<=5;t++){
+                Item a=GameRegistry.findItem("dark_grey",com.greyhat.dark_grey.combat.GunGear.SETS[t-1]+NAMES[i]);
+                if(a!=null)MinecraftForgeClient.registerItemRenderer(a,gunner(i,t));
+            }
+            Item bone = GameRegistry.findItem("dark_grey","shattered_skeleton_"+NAMES[i]);
+            if (bone != null) MinecraftForgeClient.registerItemRenderer(bone,boneSlot(i));
         }
     }
 
     private final int slot;
     private final FacetMesh center = new FacetMesh(), left = new FacetMesh(), right = new FacetMesh();
 
-    private SupernovaArmorModel(int slot) {
+    private SupernovaArmorModel(int slot, boolean bone) {
         super(0);
         this.slot=slot;
+        if (bone) {
+            ShatteredPlates.build(slot, center, left, right);
+            return;
+        }
         if (slot == 0) helm();
         if (slot == 1) breastplate();
         for(int sign : new int[]{-1,1}) {
@@ -173,6 +242,7 @@ public final class SupernovaArmorModel extends ModelBiped implements IItemRender
 
     @Override
     public void render(Entity e,float stride,float amount,float age,float yaw,float pitch,float scale) {
+        if (e==tracked) rendered |= 1<<slot;
         isSneak=e.isSneaking();
         heldItemLeft=0;
         heldItemRight=e instanceof EntityLivingBase && ((EntityLivingBase)e).getHeldItem()!=null ? 1 : 0;
@@ -185,6 +255,7 @@ public final class SupernovaArmorModel extends ModelBiped implements IItemRender
             }
         }
         setRotationAngles(stride,amount,age,yaw,pitch,scale,e);
+        FrostPose.apply(this,e);
         GL11.glPushMatrix();
         FacetMesh.push();
         try {
@@ -205,11 +276,12 @@ public final class SupernovaArmorModel extends ModelBiped implements IItemRender
     }
 
     @Override
-    public boolean handleRenderType(ItemStack stack, ItemRenderType type) { return type==ItemRenderType.INVENTORY; }
+    public boolean handleRenderType(ItemStack stack, ItemRenderType type) { return type==ItemRenderType.INVENTORY || type==ItemRenderType.ENTITY
+            || type==ItemRenderType.EQUIPPED || type==ItemRenderType.EQUIPPED_FIRST_PERSON; }
 
     @Override
     public boolean shouldUseRenderHelper(ItemRenderType type,ItemStack stack,ItemRendererHelper helper) {
-        return false;
+        return type==ItemRenderType.ENTITY && (helper==ItemRendererHelper.ENTITY_BOBBING || helper==ItemRendererHelper.ENTITY_ROTATION);
     }
 
     @Override
@@ -218,7 +290,13 @@ public final class SupernovaArmorModel extends ModelBiped implements IItemRender
         FacetMesh.push();
         try {
             GL11.glEnable(GL11.GL_DEPTH_TEST);
-            GL11.glTranslatef(8,8,0);
+            if (type==ItemRenderType.ENTITY) {
+                GL11.glTranslated(0,.28,0);
+                GL11.glScaled(.034,-.034,-.034);
+            } else if (type!=ItemRenderType.INVENTORY) {
+                GL11.glTranslatef(.47f,.50f,0);
+                GL11.glScaled(.053,-.053,-.053);
+            } else GL11.glTranslatef(8,8,0);
             double k = slot==0?.94:slot==1?.75:slot==2?.95:1.22;
             GL11.glScaled(k,k,-k);
             GL11.glRotatef(-11,1,0,0);

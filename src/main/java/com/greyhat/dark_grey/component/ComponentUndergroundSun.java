@@ -125,6 +125,26 @@ public class ComponentUndergroundSun
                     .getAsFloat()));
     }
 
+    public static boolean isSun(ItemStack stack) {
+        return stack != null && stack.stackSize > 0 && stack.getItem() instanceof IRPGItemContainer
+            && "underground_sun".equals(((IRPGItemContainer) stack.getItem()).getRpgItemId());
+    }
+
+    /** 配置热更新时物品仍是同一件，组件实例可能已经更换。 */
+    public static ComponentUndergroundSun registered() {
+        Object item = cpw.mods.fml.common.registry.GameRegistry.findItem(DarkGrey.MODID, "underground_sun");
+        if (item instanceof IRPGItemContainer) {
+            for (IRPGComponent c : ((IRPGItemContainer) item).getAllComponents()) {
+                if (c instanceof ComponentUndergroundSun) return (ComponentUndergroundSun) c;
+            }
+        }
+        return null;
+    }
+
+    public int capacity() {
+        return maxStoredOrbs;
+    }
+
     private float getBaseDamage(ItemStack stack) {
         if (stack != null && stack.getItem() instanceof IRPGItemContainer) {
             String id = ((IRPGItemContainer) stack.getItem()).getRpgItemId();
@@ -286,6 +306,18 @@ public class ComponentUndergroundSun
             return true;
         }
 
+        return launchStored(player, true);
+    }
+
+    /** 由服务端玩家 tick 处理。联动只消耗自己的存球，不操作当前物品。 */
+    public static void launchAlongside(EntityPlayer player) {
+        if (player.worldObj.isRemote || !player.isEntityAlive() || player.isPlayerSleeping()
+            || (player.isUsingItem() && isSun(player.getHeldItem())) || com.greyhat.dark_grey.combat.ClockStop.frozen(player)) return;
+        ComponentUndergroundSun skill = registered();
+        if (skill != null) skill.launchStored(player, false);
+    }
+
+    private boolean launchStored(EntityPlayer player, boolean notifyEmpty) {
         NBTTagCompound playerData = player.getEntityData();
         long launchCooldownMillis = CooldownHelper.ticksToMillis(launchCooldownTicks);
         if (!CooldownHelper
@@ -295,6 +327,7 @@ public class ComponentUndergroundSun
 
         EntityUndergroundSunOrb oldestOrb = UndergroundSunOrbManager.findOldestFollowingOrb(player);
         if (oldestOrb == null) {
+            if (!notifyEmpty) return true;
             long messageCooldownMillis = CooldownHelper.ticksToMillis(20L);
             if (CooldownHelper.isReady(playerData, NO_ORB_MESSAGE_END_MILLIS_KEY, messageCooldownMillis)) {
                 player.addChatMessage(new ChatComponentText(EnumChatFormatting.RED + "地底太阳：当前没有可发射的光球"));
@@ -321,6 +354,7 @@ public class ComponentUndergroundSun
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.YELLOW + "左键：发射光球");
         tooltipLines.add(EnumChatFormatting.YELLOW + "长按右键：生成光球");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  切换物品后，左键在原有攻击之外发射一颗存球");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.GREEN + "生成光球：");
         tooltipLines.add(EnumChatFormatting.GRAY + "  蓄力 " + (chargeTicks / 20) + " 秒生成一个地底太阳光球");

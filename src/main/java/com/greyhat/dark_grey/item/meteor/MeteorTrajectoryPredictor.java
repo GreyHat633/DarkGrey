@@ -24,7 +24,7 @@ public class MeteorTrajectoryPredictor {
 
         // Copy initial state
         double posX = player.posX;
-        double posY = player.boundingBox.minY;
+        double posY = player.boundingBox.minY + .05;
         double posZ = player.posZ;
 
         double motionX = initialVelocity.xCoord;
@@ -33,7 +33,7 @@ public class MeteorTrajectoryPredictor {
 
         float width = player.width;
         float height = player.height;
-        float eyeHeight = player.getEyeHeight();
+        float eyeHeight = player.height * .61f;
 
         AxisAlignedBB boundingBox = AxisAlignedBB.getBoundingBox(
             posX - width / 2.0F,

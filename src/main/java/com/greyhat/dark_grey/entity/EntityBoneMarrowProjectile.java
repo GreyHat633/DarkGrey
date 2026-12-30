@@ -1,7 +1,7 @@
 package com.greyhat.dark_grey.entity;
 
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.projectile.EntityThrowable;
+
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
@@ -10,7 +10,7 @@ import com.greyhat.dark_grey.api.CombatTargeting;
 import com.greyhat.dark_grey.api.RPGDamageSources;
 import com.greyhat.dark_grey.mark.MarkManager;
 
-public class EntityBoneMarrowProjectile extends EntityThrowable {
+public class EntityBoneMarrowProjectile extends GunProjectile {
 
     private float damage = 23.0f;
     private int fractureStableDurationTicks = 100;
@@ -33,7 +33,7 @@ public class EntityBoneMarrowProjectile extends EntityThrowable {
 
     @Override
     protected float getGravityVelocity() {
-        return 0.01F; // Very low gravity, almost straight line
+        return 0.000025F; // About half a block of drop over the full 128-block shot.
     }
 
     @Override
@@ -86,7 +86,7 @@ public class EntityBoneMarrowProjectile extends EntityThrowable {
 
                 if (thrower != null && CombatTargeting.canDamage(thrower, target, false)) {
                     DamageSource source = RPGDamageSources.causeArrowDamage(this, thrower);
-                    boolean damaged = target.attackEntityFrom(source, this.damage);
+                    boolean damaged = com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, source, this.damage);
                     if (damaged) {
                         // Apply fracture mark
                         com.greyhat.dark_grey.mark.api.MarkApplyContext ctx = new com.greyhat.dark_grey.mark.api.MarkApplyContext.Builder()

@@ -1,0 +1,5 @@
+{
+  "clock.wind":  {"category":"player","sounds":["dark_grey:clock/wind"]},
+  "clock.tower": {"category":"player","sounds":["dark_grey:clock/tower"]},
+  "clock.glass": {"category":"player","sounds":["dark_grey:clock/glass"]}
+}

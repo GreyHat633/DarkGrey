@@ -11,9 +11,6 @@ import org.lwjgl.opengl.GL11;
 import com.greyhat.dark_grey.entity.EntityScythe;
 
 public class RenderScythe extends Render {
-    private static final ResourceLocation BLADE =
-        new ResourceLocation("dark_grey", "textures/items/calamity_scythe_equipped.png");
-
     @Override
     public void doRender(Entity entity, double x, double y, double z, float yaw, float pt) {
         EntityScythe sweep = (EntityScythe) entity;
@@ -56,24 +53,18 @@ public class RenderScythe extends Render {
                         r*Math.sin(from), .11*(1-a), from, 0xff715a, fade*(1-a));
                 }
             }
-            T.draw();
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-            bindEntityTexture(sweep);
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            begin();
-            for (int k = 2; k >= 0; k--) {
-                double theta = angle - k*Math.min(.18,angle/3);
-                double c = Math.cos(theta), s = Math.sin(theta);
-                double r = 3.94 + .12*Math.sin(theta*2);
-                double cy = .34*Math.sin(2*theta);
-                double size = 1.28*(.68+.32*fade);
-                color(k == 0 ? 0xffebe5 : 0xff3159,fade*(k==0 ? .98 : .25/k));
-                corner(c,s,r,cy,size,0,0);
-                corner(c,s,r,cy,size,1,0);
-                corner(c,s,r,cy,size,1,1);
-                corner(c,s,r,cy,size,0,1);
+            // 两条离散刃痕跟随刀锋，不额外绘制镰柄。
+            for(int band=1;band<=2;band++) for(int j=0;j<21;j++) {
+                double u=j/21.,a=angle-.17-band*.29-u*.72;
+                if(a<0) continue;
+                double r=4.77-band*.235-.27*u*u;
+                double h=.34*Math.sin(a*2)+.12+band*.098;
+                double w=(.072-.042*u)*(1-.13*band);
+                BlockFx.column(T,r*Math.cos(a),h-w,r*Math.sin(a),w,w,h+w,
+                    band==1?0xec2449:0x931b48,fade*(1-u)*.72,true);
             }
             T.draw();
+            blade(angle,fade);
         } finally {
             pop();
         }
@@ -83,15 +74,42 @@ public class RenderScythe extends Render {
         v((r+w)*Math.cos(angle), .34*Math.sin(angle*2)+w*.68+.12, (r+w)*Math.sin(angle));
     }
 
-    // Lean the blade across its path so it reads from above as well as from eye level.
-    private static void corner(double c, double s, double r, double y, double size, int u, int v) {
-        double along = (1-2*u)*size, up = (1-2*v)*size;
-        r += .46*up + .15*along;
-        T.addVertexWithUV(r*c-along*s, y+.85*up, r*s+along*c, u, v);
+    // 只保留身外横扫的弯刃，内侧暗钢，外侧一道灼红刃口。无悬空握柄。
+    private static void blade(double angle,double fade) {
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
+        begin();
+        for(int i=0;i<20;i++) {
+            double u=i/20.,w=(i+1)/20.;
+            for(int strip=0;strip<3;strip++) {
+                color(strip==0?0x361527:strip==1?0xa5223c:0xffdfcc,fade);
+                bevel(angle,u,strip); bevel(angle,w,strip);
+                bevel(angle,w,strip+1); bevel(angle,u,strip+1);
+            }
+        }
+        T.draw();
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE);
+        begin();
+        for(int i=0;i<20;i++){
+            double u=i/20.,w=(i+1)/20.;
+            color(0xff3448,fade*.77);
+            bevel(angle,u,3); bevel(angle,w,3);
+            color(0xff2240,0);
+            bevel(angle,w,4); bevel(angle,u,4);
+        }
+        T.draw();
+    }
+
+    private static void bevel(double angle,double f,int lane) {
+        double a=angle-.55+.90*f;
+        double taper=Math.pow(Math.max(0,Math.sin(Math.PI*f)),.72);
+        double side=lane==0?-.74:lane==1?-.29:lane==2?-.09:lane==3?0:.2;
+        double radius=4.74-.88*Math.pow((f-.49)*2,2)+side*taper;
+        double up=.34*Math.sin(2*a)+.12+(.33*f-.16)-.65*side*taper;
+        v(radius*Math.cos(a),up,radius*Math.sin(a));
     }
 
     @Override
     protected ResourceLocation getEntityTexture(Entity entity) {
-        return BLADE;
+        return null;
     }
 }

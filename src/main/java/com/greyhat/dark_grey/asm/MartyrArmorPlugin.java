@@ -47,11 +47,16 @@ public final class MartyrArmorPlugin implements IFMLLoadingPlugin {
         @Override
         public byte[] transform(String name, String transformedName, byte[] bytes) {
             if (bytes == null) return null;
+            boolean armorSlot = "net.minecraft.inventory.ContainerPlayer$1".equals(transformedName);
+            boolean playerInventory = "net.minecraft.inventory.ContainerPlayer".equals(transformedName);
+            if (armorSlot || playerInventory || "net.minecraft.item.ItemArmor".equals(transformedName))
+                return guardCape(bytes, armorSlot, playerInventory);
             boolean player = "net.minecraft.entity.player.EntityPlayer".equals(transformedName);
             boolean living = "net.minecraft.entity.EntityLivingBase".equals(transformedName);
+            boolean world = "net.minecraft.world.World".equals(transformedName);
             boolean forge = "net.minecraftforge.common.ForgeHooks".equals(transformedName);
             boolean armor = "net.minecraftforge.common.ISpecialArmor$ArmorProperties".equals(transformedName);
-            if (!player && !living && !forge && !armor) return bytes;
+            if (!player && !living && !forge && !armor && !world) return bytes;
 
             ClassReader reader = new ClassReader(bytes);
             ClassNode node = new ClassNode();
@@ -59,6 +64,26 @@ public final class MartyrArmorPlugin implements IFMLLoadingPlugin {
             boolean changed = false;
             for (Object entry : node.methods) {
                 MethodNode m = (MethodNode) entry;
+                if (world) {
+                    // Pause the update of an individually selected projectile or mob. Players
+                    // retain their network and inventory ticks and are anchored by ClockStop.
+                    if (named(m,"updateEntityWithOptionalForce","func_72866_a")
+                        && m.desc.matches("\\(L[^;]+;Z\\)V") && (m.access & ACC_STATIC)==0) {
+                        InsnList head=new InsnList();
+                        LabelNode run=new LabelNode();
+                        head.add(new VarInsnNode(ALOAD,1));
+                        head.add(new MethodInsnNode(INVOKESTATIC,"com/greyhat/dark_grey/combat/ClockStop",
+                            "skipUpdate","(Ljava/lang/Object;)Z",false));
+                        head.add(new JumpInsnNode(IFEQ,run));
+                        head.add(new InsnNode(RETURN));
+                        head.add(run);
+                        if(node.version>=V1_6) head.add(new FrameNode(F_SAME,0,null,0,null));
+                        m.instructions.insert(head);
+                        m.maxStack=Math.max(m.maxStack,1);
+                        changed=true;
+                    }
+                    continue;
+                }
                 if ((player || living) == ((m.access & ACC_STATIC) != 0)) continue;
                 if ((player || living) && named(m, "attackEntityFrom", "func_70097_a") && m.desc.matches("\\(L[^;]+;F\\)Z")) {
                     changed |= player ? patchImmunity(m) : patchEarlyDefense(m);
@@ -103,6 +128,53 @@ public final class MartyrArmorPlugin implements IFMLLoadingPlugin {
             ClassWriter writer = new ClassWriter(reader, 0);
             node.accept(writer);
             return writer.toByteArray();
+        }
+
+        // 1.7.10 的 Shift 转移和右键穿戴会绕开 Slot.isItemValid，必须在修改物品数量之前检查。
+        private static byte[] guardCape(byte[] bytes, boolean slot, boolean shift) {
+            ClassReader reader = new ClassReader(bytes);
+            ClassNode node = new ClassNode();
+            reader.accept(node, 0);
+            for (Object entry : node.methods) {
+                MethodNode m = (MethodNode) entry;
+                if ((m.access & ACC_STATIC) != 0) continue;
+                InsnList head = new InsnList();
+                String owner = "com/greyhat/dark_grey/item/BannerSlots";
+                if (slot && named(m, "isItemValid", "func_75214_a") && m.desc.matches("\\(L[^;]+;\\)Z")) {
+                    head.add(new VarInsnNode(ALOAD, 0));
+                    head.add(new MethodInsnNode(INVOKESTATIC, owner, "locked", "(Ljava/lang/Object;)Z", false));
+                } else if (shift && named(m, "transferStackInSlot", "func_82846_b")
+                    && m.desc.matches("\\(L[^;]+;I\\)L[^;]+;")) {
+                    head.add(new VarInsnNode(ALOAD, 0));
+                    head.add(new VarInsnNode(ALOAD, 1));
+                    head.add(new VarInsnNode(ILOAD, 2));
+                    head.add(new MethodInsnNode(INVOKESTATIC, owner, "blockShift",
+                        "(Ljava/lang/Object;Ljava/lang/Object;I)Z", false));
+                } else if (!slot && !shift && named(m, "onItemRightClick", "func_77659_a")
+                    && m.desc.matches("\\(L[^;]+;L[^;]+;L[^;]+;\\)L[^;]+;")) {
+                    head.add(new VarInsnNode(ALOAD, 1));
+                    head.add(new VarInsnNode(ALOAD, 3));
+                    head.add(new MethodInsnNode(INVOKESTATIC, owner, "conflict",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)Z", false));
+                } else continue;
+
+                LabelNode allowed = new LabelNode();
+                head.add(new JumpInsnNode(IFEQ, allowed));
+                if (slot) returnZero(head);
+                else {
+                    if (shift) head.add(new InsnNode(ACONST_NULL));
+                    else head.add(new VarInsnNode(ALOAD, 1));
+                    head.add(new InsnNode(ARETURN));
+                }
+                head.add(allowed);
+                if (node.version >= V1_6) head.add(new FrameNode(F_SAME, 0, null, 0, null));
+                m.instructions.insert(head);
+                m.maxStack = Math.max(m.maxStack, 3);
+                ClassWriter writer = new ClassWriter(reader, 0);
+                node.accept(writer);
+                return writer.toByteArray();
+            }
+            return bytes;
         }
 
         private static boolean named(MethodNode m, String mcp, String srg) {

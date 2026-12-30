@@ -109,15 +109,6 @@ public class EntityBeyondStarSatellite extends EntityThrowable implements IEntit
                 // Or if we want it to die gracefully without exploding, we just let it fly.
                 // Do not call setDead() immediately to prevent mid-air spontaneous explosions.
             }
-        } else {
-            // Spawn particles
-            for (int i = 0; i < 3; i++) {
-                double px = this.posX + (this.rand.nextDouble() - 0.5) * 0.3;
-                double py = this.posY + (this.rand.nextDouble() - 0.5) * 0.3;
-                double pz = this.posZ + (this.rand.nextDouble() - 0.5) * 0.3;
-                this.worldObj.spawnParticle("flame", px, py, pz, 0.0, 0.0, 0.0);
-                this.worldObj.spawnParticle("largesmoke", px, py, pz, 0.0, 0.0, 0.0);
-            }
         }
     }
 
@@ -135,15 +126,10 @@ public class EntityBeyondStarSatellite extends EntityThrowable implements IEntit
     @Override
     public void handleHealthUpdate(byte state) {
         if (state == 17) {
-            for (int i = 0; i < 15; ++i) {
-                this.worldObj.spawnParticle(
-                    "largeexplode",
-                    this.posX + this.rand.nextGaussian() * 0.3,
-                    this.posY + this.rand.nextGaussian() * 0.3,
-                    this.posZ + this.rand.nextGaussian() * 0.3,
-                    0,
-                    0,
-                    0);
+            for (int i = 0; i < 10; ++i) {
+                double a = i * Math.PI * .2;
+                worldObj.spawnParticle(i % 3 == 0 ? "flame" : "fireworksSpark", posX, posY, posZ,
+                    Math.cos(a)*.14, .03 + (i%3)*.046, Math.sin(a)*.14);
             }
             return;
         }

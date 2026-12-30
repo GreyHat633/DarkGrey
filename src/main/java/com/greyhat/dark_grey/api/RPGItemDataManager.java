@@ -36,12 +36,13 @@ public class RPGItemDataManager {
 
     private static final RPGItemDataManager INSTANCE = new RPGItemDataManager();
 
-    // In-memory cache of global item configurations, keyed by item ID (e.g. "cleave_sword")
+    // In-memory cache of global item configurations, keyed by item ID
     // P1 #6: 采用不可变 Map + volatile 整体替换，完全消除读路径的 synchronized 锁竞争
     private volatile Map<String, ItemConfig> configCache = java.util.Collections.emptyMap();
     private volatile Set<String> registeredItemIds = java.util.Collections.emptySet();
     private volatile Map<String, String> registeredItemShapes = java.util.Collections.emptyMap();
-    private volatile String currentJson = "{\"items\":[]}";
+    private volatile com.greyhat.dark_grey.network.ConfigSyncMessage currentSync =
+        new com.greyhat.dark_grey.network.ConfigSyncMessage("{\"items\":[]}");
 
     // A version counter that increments every time the data is reloaded.
     // Useful for items to quickly check if their NBT needs an update pass.
@@ -272,6 +273,11 @@ public class RPGItemDataManager {
                 .getAsInt() : 1;
             if (config.maxStackSize < 1) config.maxStackSize = 1;
             if (config.maxStackSize > 64) config.maxStackSize = 64;
+            // 兼容仍把 3/8/6/3 写入堆叠上限的旧配置。保留护甲属性和已有物品数量。
+            if (id.equals("shattered_skeleton_helmet") || id.equals("shattered_skeleton_chestplate")
+                || id.equals("shattered_skeleton_leggings") || id.equals("shattered_skeleton_boots")) {
+                config.maxStackSize = 1;
+            }
             config.enchantments = itemObj.has("enchantments") ? itemObj.get("enchantments")
                 .getAsString() : "";
             if (itemObj.has("components")) {
@@ -284,8 +290,10 @@ public class RPGItemDataManager {
     }
 
     private void activateConfig(Map<String, ItemConfig> newCache, String json) {
+        com.greyhat.dark_grey.network.ConfigSyncMessage next =
+            com.greyhat.dark_grey.network.ConfigSyncMessage.prepare(json);
         this.configCache = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(newCache));
-        this.currentJson = json;
+        this.currentSync = next;
         this.dataVersion++;
 
         DarkGrey.LOG.info(
@@ -305,7 +313,7 @@ public class RPGItemDataManager {
         // Sending the packet back through the local channel would apply the same reload twice.
         if (player != null && player.playerNetServerHandler != null
             && !player.playerNetServerHandler.netManager.isLocalChannel()) {
-            DarkGrey.NETWORK.sendTo(new com.greyhat.dark_grey.network.ConfigSyncMessage(this.currentJson), player);
+            DarkGrey.NETWORK.sendTo(this.currentSync, player);
         }
     }
 

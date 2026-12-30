@@ -16,7 +16,8 @@ public final class SupernovaOrbit {
         return .23 * Math.sin(angle) + .095 * Math.sin(3 * angle);
     }
 
-    public static final double SPEED = 1.2;
+    public static final double SPEED = 8.0 / 20.0;
+    public static final int LIFETIME = 10 * 20;
 
     /** Bound the lead on fast entities and teleports. Aim directly on the final approach. */
     public static double lead(double delta, double distance) {

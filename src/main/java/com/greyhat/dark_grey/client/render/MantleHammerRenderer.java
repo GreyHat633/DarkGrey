@@ -12,8 +12,17 @@ import org.lwjgl.opengl.GL12;
 
 /** 以皮革握柄中点为锚，背包使用原始图标。 */
 public final class MantleHammerRenderer implements IItemRenderer {
-    private static final ResourceLocation TEXTURE =
-        new ResourceLocation("dark_grey", "textures/items/mantle_collapse_equipped.png");
+    private final ResourceLocation texture;
+    private final boolean meteor;
+
+    public MantleHammerRenderer() {
+        this("mantle_collapse_equipped");
+    }
+
+    public MantleHammerRenderer(String name) {
+        meteor = "meteor".equals(name) || "meteor_equipped".equals(name);
+        texture = new ResourceLocation("dark_grey", "textures/items/" + name + ".png");
+    }
 
     @Override
     public boolean handleRenderType(ItemStack item, ItemRenderType type) {
@@ -25,20 +34,15 @@ public final class MantleHammerRenderer implements IItemRenderer {
         return false;
     }
 
-    private static void positionHammer(boolean firstPerson) {
-        if (firstPerson) {
-            GL11.glTranslatef(1.015F, 0.292F, -0.149F);
-            GL11.glRotatef(25F, 0F, 0F, 1F);
-            GL11.glRotatef(12F, 0F, 1F, 0F);
-            GL11.glRotatef(-45F, 0F, 0F, 1F);
-            GL11.glScalef(1.49F, 1.49F, 1.49F);
-        } else {
-            GL11.glTranslatef(0.70601F, 0.222125F, -0.012453F);
-            GL11.glRotatef(17F, 0F, 0F, 1F);
-            GL11.glScalef(1.82F, 1.82F, 1.82F);
-        }
-        // 贴图中的握点 (18, 45.5)，模型厚度沿负 Z 轴展开。
-        GL11.glTranslatef(-46F / 64F, -18.5F / 64F, 1F / 32F);
+    void positionHammer(boolean first, ItemStack stack, net.minecraft.entity.player.EntityPlayer player) {
+        if (first) HandSpace.hammerSpriteFirst(meteor ? 1.50 : 1.72);
+        else HandSpace.hammerThird(stack, player, null, meteor ? 1.50 : 1.68);
+
+        // renderItemIn2D 的 U、V 方向与原图相反。先把斜柄转为局部 +Y，再把锤头转到纵向。
+        GL11.glRotated(-45, 0, 0, 1);
+        double gripX = meteor ? 8.5 / 32 : 18.0 / 64;
+        double gripY = meteor ? 23.5 / 32 : 45.5 / 64;
+        GL11.glTranslated(gripX - 1, gripY - 1, 1.0 / 32);
     }
 
     @Override
@@ -47,10 +51,12 @@ public final class MantleHammerRenderer implements IItemRenderer {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
         GL11.glPushMatrix();
         try {
-            positionHammer(type == ItemRenderType.EQUIPPED_FIRST_PERSON);
-            Minecraft.getMinecraft().getTextureManager().bindTexture(TEXTURE);
+            boolean first = type == ItemRenderType.EQUIPPED_FIRST_PERSON;
+            positionHammer(first, stack, HandSpace.player(data, first));
+            Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
             GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-            ItemRenderer.renderItemIn2D(Tessellator.instance, 1F, 0F, 0F, 1F, 64, 64, 0.0625F);
+            int pixels = meteor ? 32 : 64;
+            ItemRenderer.renderItemIn2D(Tessellator.instance, 1F, 0F, 0F, 1F, pixels, pixels, 0.0625F);
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();

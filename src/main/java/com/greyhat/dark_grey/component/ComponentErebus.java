@@ -186,6 +186,8 @@ public class ComponentErebus implements IRPGComponent, IOnRightClick, IHasToolti
             ? entityData.getInteger("DarkGreyErebusNextRadius")
             : minRadius;
 
+        // Hits, the cast radius and the fog now arrive from the same authoritative cast.
+        if (world.isRemote) return weaponStack;
         // Both bonus rolls are independent.
         int addedStacks = baseStacks;
         if (world.rand.nextFloat() < bonusChance1) addedStacks += bonusStacks1;
@@ -274,9 +276,10 @@ public class ComponentErebus implements IRPGComponent, IOnRightClick, IHasToolti
             player.addChatMessage(new ChatComponentTranslation("message.erebus.cast", currentRadius, addedStacks));
         }
 
-        // Visual and Sound
-        if (world.isRemote) {
-            spawnRingParticles(world, player, currentRadius);
+        if (!world.isRemote) {
+            com.greyhat.dark_grey.network.WeaponBurstMessage.impact(world,
+                com.greyhat.dark_grey.network.WeaponBurstMessage.CURSE,
+                playerCenterX, playerCenterY, playerCenterZ, currentRadius);
         }
         world.playSoundAtEntity(player, "ambient.cave.cave", 1.0F, 1.0F - (currentRadius / (float) maxRadius) * 0.4F);
         world.playSoundAtEntity(player, "random.fizz", 1.0F, 1.2F);
@@ -309,49 +312,5 @@ public class ComponentErebus implements IRPGComponent, IOnRightClick, IHasToolti
             return fallback;
         }
         return Math.max(0.0F, Math.min(1.0F, chance));
-    }
-
-    private void spawnCurseParticle(World world, double x, double y, double z, int count) {
-        for (int i = 0; i < count * 3; i++) {
-            double offsetX = (world.rand.nextDouble() - 0.5);
-            double offsetY = (world.rand.nextDouble() - 0.5);
-            double offsetZ = (world.rand.nextDouble() - 0.5);
-            // Dark purple
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                world,
-                "mobSpell",
-                x + offsetX,
-                y + offsetY,
-                z + offsetZ,
-                0.5 + world.rand.nextDouble() * 0.4,
-                0.0,
-                0.7 + world.rand.nextDouble() * 0.3);
-            com.greyhat.dark_grey.DarkGrey.proxy
-                .spawnParticle(world, "witchMagic", x + offsetX, y + offsetY, z + offsetZ, 0, 0, 0);
-        }
-        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "largeexplode", x, y, z, 0, 0, 0);
-    }
-
-    private void spawnRingParticles(World world, EntityPlayer player, int radius) {
-        int particleCount = Math.min(128, 40 + radius * 12);
-        for (int i = 0; i < particleCount; i++) {
-            double angle = 2.0D * Math.PI * i / particleCount;
-            double px = player.posX + Math.cos(angle) * radius;
-            double pz = player.posZ + Math.sin(angle) * radius;
-            // Outer ring
-            double py = player.posY - 0.8D;
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "mobSpell", px, py, pz, 0.6, 0.0, 0.9);
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "portal", px, py + 0.3, pz, 0, -1, 0);
-
-            // Inner aura
-            if (world.rand.nextFloat() < 0.5f) {
-                double r2 = radius * world.rand.nextDouble();
-                double px2 = player.posX + Math.cos(angle) * r2;
-                double pz2 = player.posZ + Math.sin(angle) * r2;
-                double py2 = player.posY - 0.5 + world.rand.nextDouble() * 0.4;
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "mobSpell", px2, py2, pz2, 0.2, 0.0, 0.4);
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "witchMagic", px2, py2, pz2, 0, 0, 0);
-            }
-        }
     }
 }

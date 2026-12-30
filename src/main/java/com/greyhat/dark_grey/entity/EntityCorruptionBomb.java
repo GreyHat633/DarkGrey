@@ -132,22 +132,25 @@ public class EntityCorruptionBomb extends EntityThrowable implements IEntityAddi
             }
         }
 
-        // 16388 is the metadata for Splash Potion of Poison (green particles)
-        this.worldObj.playAuxSFX(
-            2002,
-            (int) Math.round(this.posX),
-            (int) Math.round(this.posY),
-            (int) Math.round(this.posZ),
-            16388);
-
-        // Add a mix of purple witch magic particles on the server side
-        if (this.worldObj instanceof net.minecraft.world.WorldServer) {
-            net.minecraft.world.WorldServer ws = (net.minecraft.world.WorldServer) this.worldObj;
-            // Spawn 50 witchMagic particles, distributed in a 1.25 radius, with slight speed
-            ws.func_147487_a("witchMagic", this.posX, this.posY + 0.5D, this.posZ, 50, 1.25D, 0.5D, 1.25D, 0.05D);
-        }
-
+        // 沿用实体状态同步一次碎裂，所有飞溅与毒雾在客户端完成。
+        worldObj.playSoundEffect(impactX, impactY, impactZ, "random.glass", .8f, .85f);
+        worldObj.setEntityState(this, (byte) 17);
         this.setDead();
+    }
+
+    public static final class Shatter extends cpw.mods.fml.common.eventhandler.Event {
+        public final EntityCorruptionBomb bottle;
+        public Shatter() { this(null); }
+        Shatter(EntityCorruptionBomb bottle) { this.bottle = bottle; }
+    }
+
+    @Override
+    public void handleHealthUpdate(byte state) {
+        if (state == 17) {
+            if (worldObj.isRemote) net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new Shatter(this));
+            return;
+        }
+        super.handleHealthUpdate(state);
     }
 
     @Override

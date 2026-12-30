@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
+
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
@@ -19,10 +19,10 @@ import net.minecraftforge.event.entity.living.LivingFallEvent;
 
 import com.greyhat.dark_grey.DarkGrey;
 import com.greyhat.dark_grey.api.CombatTargeting;
-import com.greyhat.dark_grey.api.IRPGComponent;
+
 import com.greyhat.dark_grey.api.RPGDamageSources;
 import com.greyhat.dark_grey.component.ComponentMeteor;
-import com.greyhat.dark_grey.item.ItemRPGWeapon;
+
 import com.greyhat.dark_grey.mark.MarkManager;
 import com.greyhat.dark_grey.mark.MarkRegistry;
 import com.greyhat.dark_grey.mark.api.IMarkType;
@@ -30,6 +30,7 @@ import com.greyhat.dark_grey.mark.type.ScorchMarkType;
 import com.greyhat.dark_grey.network.MeteorImpactMessage;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerChangedDimensionEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
@@ -38,19 +39,46 @@ public class MeteorFlightTracker {
 
     public static final MeteorFlightTracker INSTANCE = new MeteorFlightTracker();
 
-    private final Map<UUID, FlightState> activeFlights = new ConcurrentHashMap<>();
+    // Integrated servers share the tracker, dedicated servers do not.
+    // Removing a local prediction must never consume the server's landing.
+    private final Map<UUID, FlightState> serverFlights = new ConcurrentHashMap<>();
+    private final Map<UUID, FlightState> clientFlights = new ConcurrentHashMap<>();
+    private Map<UUID, FlightState> flights(EntityPlayer player) {
+        return player.worldObj.isRemote ? clientFlights : serverFlights;
+    }
+
+    @SubscribeEvent
+    public void onWorldUnload(net.minecraftforge.event.world.WorldEvent.Unload event) {
+        if (event.world.isRemote) clientFlights.clear();
+    }
 
     public static class FlightState {
 
         public int ticksInAir = 0;
-        public boolean hasAscended = false;
-        public boolean clientLanded = false;
+
+        public volatile boolean clientLanded = false;
         public long startTime;
         public ComponentMeteor config;
 
         public FlightState(ComponentMeteor config) {
             this.config = config;
             this.startTime = System.currentTimeMillis();
+        }
+    }
+
+    /** 与原有客户端落地爆炸同步，只在本地总线投递一次，无网络消息。 */
+    public static final class LandingFx extends Event {
+        public final EntityPlayer player;
+        public final double radius;
+
+        // Forge 1.7 在注册监听器时反射构造空事件。
+        public LandingFx() {
+            this(null, 0);
+        }
+
+        LandingFx(EntityPlayer player, double radius) {
+            this.player = player;
+            this.radius = radius;
         }
     }
 
@@ -65,12 +93,12 @@ public class MeteorFlightTracker {
 
     public boolean isFlightActive(EntityPlayer player) {
         if (player == null) return false;
-        return activeFlights.containsKey(player.getUniqueID());
+        return flights(player).containsKey(player.getUniqueID());
     }
 
     public void startFlight(EntityPlayer player, ComponentMeteor config) {
         if (player == null) return;
-        activeFlights.put(player.getUniqueID(), new FlightState(config));
+        flights(player).put(player.getUniqueID(), new FlightState(config));
 
         // Disable creative flying on launch so projectile velocity and gravity take full effect
         if (player.capabilities.isFlying) {
@@ -83,53 +111,48 @@ public class MeteorFlightTracker {
 
     public void clearFlight(EntityPlayer player) {
         if (player != null) {
-            activeFlights.remove(player.getUniqueID());
+            flights(player).remove(player.getUniqueID());
         }
     }
 
     public void handleClientImpact(EntityPlayer player, double impactX, double impactY, double impactZ) {
         if (player == null || player.worldObj.isRemote) return;
-        FlightState state = activeFlights.remove(player.getUniqueID());
-        ComponentMeteor config = state != null ? state.config : findMeteorComponent(player);
-        triggerServerExplosion(player, impactX, impactY, impactZ, config);
+        // The network handler signals an active launch only. World effects run on the server tick.
+        FlightState state = serverFlights.get(player.getUniqueID());
+        if (state != null) state.clientLanded = true;
     }
-
-    private ComponentMeteor findMeteorComponent(EntityPlayer player) {
-        ItemStack stack = player.getCurrentEquippedItem();
-        if (stack != null && stack.getItem() instanceof ItemRPGWeapon) {
-            ItemRPGWeapon weapon = (ItemRPGWeapon) stack.getItem();
-            for (IRPGComponent comp : weapon.getAllComponents()) {
-                if (comp instanceof ComponentMeteor) {
-                    return (ComponentMeteor) comp;
-                }
-            }
-        }
-        return new ComponentMeteor();
-    }
-
     @SubscribeEvent
     public void onLivingUpdate(LivingUpdateEvent event) {
         if (!(event.entityLiving instanceof EntityPlayer)) return;
 
         EntityPlayer player = (EntityPlayer) event.entityLiving;
-        FlightState state = activeFlights.get(player.getUniqueID());
+        FlightState state = flights(player).get(player.getUniqueID());
         if (state == null) return;
 
         World world = player.worldObj;
-        state.ticksInAir++;
+        if (++state.ticksInAir > 200 || System.currentTimeMillis() - state.startTime > 10000L
+                || !player.isEntityAlive()) {
+            flights(player).remove(player.getUniqueID(), state);
+            return;
+        }
+        boolean descending = player.motionY <= .08D || state.ticksInAir >= 4;
+        boolean contact = player.onGround || (player.isCollidedVertically && (world.isRemote || state.clientLanded));
+        if (state.ticksInAir >= 2 && descending && contact) {
+            if (!flights(player).remove(player.getUniqueID(), state)) return;
+            if (world.isRemote) {
+                triggerClientExplosion(player, state.config);
+                DarkGrey.NETWORK.sendToServer(new MeteorImpactMessage(player.posX, player.boundingBox.minY, player.posZ));
+            } else {
+                triggerServerExplosion(player, player.posX, player.boundingBox.minY, player.posZ, state.config);
+            }
+            return;
+        }
 
         // Forbid flight mode while in meteor flight
         if (player.capabilities.isFlying) {
             player.capabilities.isFlying = false;
             if (!world.isRemote && player instanceof EntityPlayerMP) {
                 player.sendPlayerAbilities();
-            }
-        }
-
-        // 1. Ascend phase tracking: must leave ground or pass initial launch ticks
-        if (!state.hasAscended) {
-            if (!player.onGround || player.motionY > 0.05D || state.ticksInAir >= 2) {
-                state.hasAscended = true;
             }
         }
 
@@ -169,28 +192,6 @@ public class MeteorFlightTracker {
                     }
                 }
             }
-
-            // Check true landing on client: must have ascended, must be descending/touching ground
-            // IMPORTANT: Do NOT remove from activeFlights here! Shared singleton in single-player.
-            // Only mark clientLanded to stop particles, and send network packet for server to handle.
-            boolean isFallingOrDescend = player.motionY <= 0.08D || state.ticksInAir >= 4;
-            boolean isTouchingGround = player.onGround || player.isCollidedVertically;
-
-            if (!state.clientLanded && state.hasAscended
-                && isFallingOrDescend
-                && isTouchingGround
-                && state.ticksInAir >= 2) {
-                state.clientLanded = true;
-                triggerClientExplosion(player, state.config);
-                DarkGrey.NETWORK
-                    .sendToServer(new MeteorImpactMessage(player.posX, player.boundingBox.minY, player.posZ));
-            }
-            return;
-        }
-
-        // Server-side fallback timeout
-        if (state.ticksInAir > 200 || System.currentTimeMillis() - state.startTime > 10000L) {
-            activeFlights.remove(player.getUniqueID());
         }
     }
 
@@ -198,7 +199,7 @@ public class MeteorFlightTracker {
     public void onLivingFall(LivingFallEvent event) {
         if (!(event.entityLiving instanceof EntityPlayer)) return;
         EntityPlayer player = (EntityPlayer) event.entityLiving;
-        FlightState state = activeFlights.get(player.getUniqueID());
+        FlightState state = flights(player).get(player.getUniqueID());
         if (state != null) {
             if (state.config != null && state.config.config.cancelMeteorFallDamage) {
                 event.distance = 0.0f;
@@ -216,72 +217,8 @@ public class MeteorFlightTracker {
         double px = player.posX;
         double pz = player.posZ;
 
-        // 1. Core massive explosions
-        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "hugeexplosion", px, groundY + 0.5D, pz, 0, 0, 0);
-        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "largeexplode", px, groundY + 1.0D, pz, 0, 0.1, 0);
-
-        // 2. Bone Meteor style seismic shockwave (36 petals expanding outwards)
-        for (int i = 0; i < 36; i++) {
-            double angle = i * 10 * Math.PI / 180.0;
-            double speed = 0.35D;
-            double mx = Math.cos(angle) * speed;
-            double mz = Math.sin(angle) * speed;
-
-            // Outward expanding cloud blast
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                world,
-                "cloud",
-                px + Math.cos(angle) * 1.5,
-                groundY + 0.1D,
-                pz + Math.sin(angle) * 1.5,
-                mx,
-                0.02D,
-                mz);
-            // Outer rim explosion bursts
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                world,
-                "largeexplode",
-                px + Math.cos(angle) * 3.2,
-                groundY + 0.2D,
-                pz + Math.sin(angle) * 3.2,
-                0,
-                0,
-                0);
-            // Fiery ground wave
-            com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                world,
-                "flame",
-                px + Math.cos(angle) * 2.0,
-                groundY + 0.1D,
-                pz + Math.sin(angle) * 2.0,
-                mx * 0.6D,
-                0.12D,
-                mz * 0.6D);
-            if (i % 3 == 0) {
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                    world,
-                    "lava",
-                    px + Math.cos(angle) * 2.5,
-                    groundY + 0.2D,
-                    pz + Math.sin(angle) * 2.5,
-                    mx * 0.3D,
-                    0.2D,
-                    mz * 0.3D);
-            }
-        }
-
-        // 3. Ejected rock and bone debris
-        for (int i = 0; i < 25; i++) {
-            double mx = world.rand.nextGaussian() * 0.18D;
-            double my = 0.15D + world.rand.nextDouble() * 0.25D;
-            double mz = world.rand.nextGaussian() * 0.18D;
-            com.greyhat.dark_grey.DarkGrey.proxy
-                .spawnParticle(world, "blockcrack_1_0", px, groundY + 0.2D, pz, mx, my, mz);
-            com.greyhat.dark_grey.DarkGrey.proxy
-                .spawnParticle(world, "iconcrack_352", px, groundY + 0.2D, pz, mx * 0.8, my, mz * 0.8);
-        }
-
-        // 4. Sounds
+        MinecraftForge.EVENT_BUS.post(new LandingFx(player, config.config.landingRadius));
+        // 火星、熔岩裂缝和碎石交由客户端按同一落点成批绘制。
         world.playSound(px, groundY, pz, "random.explode", 3.0F, 0.8F, false);
         world.playSound(px, groundY, pz, "mob.ghast.fireball", 2.0F, 0.6F, false);
     }
@@ -295,6 +232,7 @@ public class MeteorFlightTracker {
         double r = config.config.landingRadius;
         double groundY = impactY;
 
+        com.greyhat.dark_grey.network.WeaponBurstMessage.landing(player,impactX,groundY,impactZ,r);
         // Sounds broadcast
         world.playSoundEffect(impactX, groundY, impactZ, "random.explode", 3.5F, 0.75F);
         world.playSoundEffect(impactX, groundY, impactZ, "mob.ghast.fireball", 2.0F, 0.6F);

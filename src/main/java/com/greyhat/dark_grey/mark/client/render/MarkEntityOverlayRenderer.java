@@ -15,6 +15,7 @@ import net.minecraftforge.client.event.RenderLivingEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.greyhat.dark_grey.client.render.PolarityUIRenderer;
 import com.greyhat.dark_grey.mark.MarkRegistry;
 import com.greyhat.dark_grey.mark.api.IMarkType;
 import com.greyhat.dark_grey.mark.api.MarkVisualData;
@@ -46,14 +47,18 @@ public class MarkEntityOverlayRenderer {
         ClientEntityMarks marks = ClientMarkCache.get(entity.getEntityId());
         if (marks == null || marks.isEmpty()) return;
 
+        int polarity = 0;
         List<ClientMarkInstance> list = new ArrayList<>();
         for (ClientMarkInstance instance : marks.getAll()) {
             IMarkType type = MarkRegistry.get(instance.markId);
             if (type != null && type.getVisualData() != null && type.getVisualData().showOnEntity) {
-                list.add(instance);
+                int pole = PolarityUIRenderer.markMode(instance.markId);
+                if (pole > 0) polarity = pole;
+                else list.add(instance);
             }
         }
 
+        if (polarity > 0) PolarityUIRenderer.drawPointer(event, polarity, dSq, !list.isEmpty());
         if (list.isEmpty()) return;
 
         // Sort by priority, etc.

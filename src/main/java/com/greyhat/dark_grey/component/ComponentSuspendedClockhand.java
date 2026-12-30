@@ -29,7 +29,9 @@ import cpw.mods.fml.relauncher.SideOnly;
 public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, IOnHit, IOnRightClick,
     IOnPlayerStoppedUsing, IHasTooltip, IOnWeaponUsingTick {
 
-    public static final int MAX_SOUL_VALUE = 2048;
+    public static final int MAX_SOUL_VALUE = 8192;
+    public static final int HALF_SOUL = MAX_SOUL_VALUE / 2;
+    public static final int KILL_REWARD = 8;
     private static final String SOUL_TAG = "SoulValue";
 
     @Override
@@ -58,30 +60,38 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
             if (attacker instanceof EntityPlayer) {
                 ((EntityPlayer) attacker).inventory.markDirty();
             }
-            attacker.worldObj.playSoundEffect(attacker.posX, attacker.posY, attacker.posZ, "random.glass", 1.0F, 1.0F);
+            attacker.worldObj.playSoundEffect(attacker.posX, attacker.posY, attacker.posZ, "dig.glass", 1.0F, 1.0F);
             return;
         }
 
         soul -= 1;
 
         if (target.getHealth() <= 0.0F || target.isDead) {
-            soul += 2;
+            soul += KILL_REWARD;
         }
 
-        if (soul < 0) {
-            weaponStack.stackSize = 0;
-            if (attacker instanceof EntityPlayer) {
-                ((EntityPlayer) attacker).inventory.markDirty();
-            }
-            attacker.worldObj.playSoundEffect(attacker.posX, attacker.posY, attacker.posZ, "random.glass", 1.0F, 1.0F);
-        } else {
-            setSoulValue(weaponStack, soul);
+        setSoulValue(weaponStack, soul);
+    }
+
+    public static void rewardDelayedKill(ItemStack stack) {
+        if (stack != null && stack.stackSize>0 && stack.hasTagCompound()) {
+            int before=clampSoul(stack.getTagCompound().getInteger(SOUL_TAG));
+            stack.getTagCompound().setInteger(SOUL_TAG,clampSoul(before+KILL_REWARD));
         }
     }
 
     @Override
     public ItemStack onRightClick(ItemStack weaponStack, World world, EntityPlayer player) {
-        // 彻底移除右键聊天框提示，只保留蓄力逻辑
+        int soul=getSoulValue(weaponStack);
+        if(soul<MAX_SOUL_VALUE) {
+            player.clearItemInUse();
+            if(!world.isRemote && soul>=HALF_SOUL && player.isEntityAlive()
+                && !com.greyhat.dark_grey.combat.ClockStop.frozen(player)) {
+                setSoulValue(weaponStack,soul-HALF_SOUL);
+                player.inventory.markDirty();
+                com.greyhat.dark_grey.combat.ClockStop.cast(player);
+            }
+        }
         return weaponStack;
     }
 
@@ -89,57 +99,14 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
     public void onUsingTick(ItemStack weaponStack, EntityPlayer player, int count) {
         int charge = weaponStack.getItem()
             .getMaxItemUseDuration(weaponStack) - count;
-        if (getSoulValue(weaponStack) >= MAX_SOUL_VALUE) {
-
-            // 蓄力期间的粒子效果 (超量增加粒子密度)
-            if (player.worldObj.isRemote) {
-                double midY = player.boundingBox.minY + player.height / 2.0;
-
-                // 初期：紫色传送门粒子环绕交织 (翻倍)
-                for (int i = 0; i < 6; i++) {
-                    double angle1 = (charge * 0.3) + (i * Math.PI * 2 / 6);
-                    double px1 = player.posX + Math.cos(angle1) * 1.5;
-                    double pz1 = player.posZ + Math.sin(angle1) * 1.5;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        player.worldObj,
-                        "portal",
-                        px1,
-                        midY + Math.sin(charge * 0.15) * 0.8,
-                        pz1,
-                        0,
-                        0,
-                        0);
-
-                    double angle2 = -(charge * 0.3) + (i * Math.PI * 2 / 6);
-                    double px2 = player.posX + Math.cos(angle2) * 2.0;
-                    double pz2 = player.posZ + Math.sin(angle2) * 2.0;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        player.worldObj,
-                        "portal",
-                        px2,
-                        midY + Math.cos(charge * 0.15) * 0.5,
-                        pz2,
-                        0,
-                        0,
-                        0);
-                }
-
-                // 蓄力结束后的白色粒子 (附魔台符文)，仅在蓄力满后出现，数量翻1.5倍
-                if (charge >= 100) {
-                    for (int i = 0; i < 8; i++) {
-                        double rx = player.posX + (player.worldObj.rand.nextDouble() - 0.5) * 4.0;
-                        double ry = midY + (player.worldObj.rand.nextDouble() - 0.5) * 4.0;
-                        double rz = player.posZ + (player.worldObj.rand.nextDouble() - 0.5) * 4.0;
-                        com.greyhat.dark_grey.DarkGrey.proxy
-                            .spawnParticle(player.worldObj, "enchantmenttable", rx, ry, rz, 0, 0.1, 0);
-                    }
-                }
-            }
-
-            if (charge == 100 && !player.worldObj.isRemote) { // 从 40 增加到 100 刻 (5秒)
-                // 仅音效提示，不再用文字刷屏
-                player.worldObj.playSoundEffect(player.posX, player.posY, player.posZ, "random.levelup", 1.0F, 2.0F);
-            }
+        if (getSoulValue(weaponStack) < MAX_SOUL_VALUE) return;
+        if (player.worldObj.isRemote) {
+            // Short ratchet strokes accelerate and stop immediately on cancellation.
+            int interval=charge<40 ? 10 : charge<72 ? 8 : 6;
+            if (charge<100 && charge%interval==0)
+                player.playSound("dark_grey:clock.wind",.38F,.81F+charge*.0042F);
+        } else if (charge==100) {
+            player.worldObj.playSoundEffect(player.posX,player.posY,player.posZ,"dark_grey:clock.tower",.79F,1F);
         }
     }
 
@@ -176,51 +143,10 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
                 }
 
                 setSoulValue(stack, 1);
-            }
-
-            world.playSoundEffect(player.posX, player.posY, player.posZ, "mob.wither.death", 1.0F, 1.0F);
-            world.playSoundEffect(player.posX, player.posY, player.posZ, "mob.enderdragon.end", 1.0F, 0.5F);
-
-            // 释放时的华丽粒子
-            if (world.isRemote) {
-                double midY = player.boundingBox.minY + player.height / 2.0; // 调整到玩家腰部位置
-                for (int i = 0; i < 40; i++) {
-                    double d0 = world.rand.nextGaussian() * 0.1D;
-                    double d1 = world.rand.nextGaussian() * 0.1D;
-                    double d2 = world.rand.nextGaussian() * 0.1D;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        world,
-                        "hugeexplosion",
-                        player.posX + (world.rand.nextFloat() * 2.0F - 1.0F) * 4.0F,
-                        midY + (world.rand.nextFloat() * 2.0F - 1.0F) * 2.0F,
-                        player.posZ + (world.rand.nextFloat() * 2.0F - 1.0F) * 4.0F,
-                        d0,
-                        d1,
-                        d2);
-                }
-                for (int i = 0; i < 100; i++) {
-                    double d0 = world.rand.nextGaussian() * 0.5D;
-                    double d1 = world.rand.nextGaussian() * 0.5D;
-                    double d2 = world.rand.nextGaussian() * 0.5D;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        world,
-                        "flame",
-                        player.posX + (world.rand.nextFloat() * 2.0F - 1.0F) * 3.0F,
-                        midY + (world.rand.nextFloat() * 2.0F - 1.0F) * 3.0F,
-                        player.posZ + (world.rand.nextFloat() * 2.0F - 1.0F) * 3.0F,
-                        d0,
-                        d1,
-                        d2);
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        world,
-                        "largeexplode",
-                        player.posX + (world.rand.nextFloat() * 2.0F - 1.0F) * 3.0F,
-                        midY + (world.rand.nextFloat() * 2.0F - 1.0F) * 2.0F,
-                        player.posZ + (world.rand.nextFloat() * 2.0F - 1.0F) * 3.0F,
-                        0,
-                        0,
-                        0);
-                }
+                world.playSoundEffect(player.posX,player.posY,player.posZ,"dark_grey:clock.glass",.82F,1F);
+                com.greyhat.dark_grey.network.WeaponBurstMessage.impact(world,
+                    com.greyhat.dark_grey.network.WeaponBurstMessage.CLOCK,player.posX,
+                    player.boundingBox.minY+1.04,player.posZ,3.25);
             }
         }
     }
@@ -230,20 +156,25 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
     @SuppressWarnings("unchecked")
     public void addTooltipLines(ItemStack itemStack, EntityPlayer player, List tooltipLines, boolean showAdvanced) {
         int soulValue = getSoulValue(itemStack);
-        float currentBonusDamage = soulValue / 4.0F;
+        float currentBonusDamage = soulDamage(soulValue);
 
         tooltipLines.add(EnumChatFormatting.AQUA + "灵魂即倒悬时针的生命与锋芒");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.YELLOW + "攻击：消耗 1 点灵魂");
-        tooltipLines.add(EnumChatFormatting.YELLOW + "长按右键：蓄力愚者的倒悬");
+        tooltipLines.add(EnumChatFormatting.YELLOW + "右键：半罐时停，满罐蓄力愚者的倒悬");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.GREEN + "灵魂刻度：");
-        tooltipLines.add(EnumChatFormatting.GRAY + "  每 4 点灵魂转化为 1 点额外伤害");
-        tooltipLines.add(EnumChatFormatting.GRAY + "  击杀目标恢复 2 点灵魂，最高 2048 点");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  每 4 点灵魂提供 1 点基础伤害，最高 2048 点");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  击杀目标恢复 8 点灵魂，最高 8192 点");
         tooltipLines.add(EnumChatFormatting.GRAY + "  灵魂归零后再次攻击，倒悬时针必定破碎");
         tooltipLines.add("");
+        tooltipLines.add(EnumChatFormatting.AQUA + "时停");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  4096～8191 点时右键，消耗 4096 灵魂");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  暂停半径 20 格内的可攻击单位与飞行投射物 5 秒");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  自身可行动，时停结束时统一结算伤害");
+        tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.LIGHT_PURPLE + "愚者的倒悬");
-        tooltipLines.add(EnumChatFormatting.GRAY + "  长按 2048 灵魂时持续 5 秒释放");
+        tooltipLines.add(EnumChatFormatting.GRAY + "  灵魂满 8192 点时长按 5 秒，松开释放");
         tooltipLines.add(EnumChatFormatting.GRAY + "  对周围 8 格内合法目标赋予绝对死亡");
         tooltipLines.add(EnumChatFormatting.GRAY + "  释放后灵魂降至 1 点");
         tooltipLines.add(EnumChatFormatting.DARK_RED + "  下一击若未能夺取灵魂，武器将濒临破碎");
@@ -256,17 +187,22 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
                 + " / "
                 + MAX_SOUL_VALUE);
         tooltipLines.add(
-            EnumChatFormatting.WHITE + "当前额外伤害："
+            EnumChatFormatting.WHITE + "当前灵魂伤害："
                 + EnumChatFormatting.RED
                 + "+"
                 + String.format("%.1f", currentBonusDamage));
     }
 
-    private int getSoulValue(ItemStack stack) {
+    public static float soulDamage(int value) {
+        return clampSoul(value) * .25F;
+    }
+
+    private static int clampSoul(int value) { return Math.max(0, Math.min(MAX_SOUL_VALUE, value)); }
+
+    public static int getSoulValue(ItemStack stack) {
         if (stack.hasTagCompound() && stack.getTagCompound()
             .hasKey(SOUL_TAG)) {
-            return stack.getTagCompound()
-                .getInteger(SOUL_TAG);
+            return clampSoul(stack.getTagCompound().getInteger(SOUL_TAG));
         }
         return 10;
     }
@@ -276,6 +212,6 @@ public class ComponentSuspendedClockhand implements IRPGComponent, IOnHeldTick, 
             stack.setTagCompound(new NBTTagCompound());
         }
         stack.getTagCompound()
-            .setInteger(SOUL_TAG, value);
+            .setInteger(SOUL_TAG, clampSoul(value));
     }
 }

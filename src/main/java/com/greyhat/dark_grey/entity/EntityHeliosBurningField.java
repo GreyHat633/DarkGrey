@@ -34,12 +34,14 @@ public class EntityHeliosBurningField extends Entity {
     public EntityHeliosBurningField(World world) {
         super(world);
         this.setSize(width, height);
+        this.ignoreFrustumCheck = true;
     }
 
     public EntityHeliosBurningField(World world, EntityPlayer owner) {
         super(world);
         this.owner = owner;
         this.setSize(width, height);
+        this.ignoreFrustumCheck = true;
 
         // Position at owner's feet + front edge
         double yawRad = Math.toRadians(owner.rotationYaw);
@@ -48,7 +50,8 @@ public class EntityHeliosBurningField extends Entity {
         this.rightX = (float) Math.cos(yawRad);
         this.rightZ = (float) Math.sin(yawRad);
 
-        // Center of the field (length is 3, so center is 1.5 blocks forward)
+        // 原版生成消息同步施放朝向，客户端用它旋转整块火场。
+        this.rotationYaw = owner.rotationYaw;
         this.setPosition(
             owner.posX + forwardX * (length / 2.0f),
             owner.boundingBox.minY,
@@ -62,41 +65,7 @@ public class EntityHeliosBurningField extends Entity {
     public void onUpdate() {
         super.onUpdate();
 
-        if (worldObj.isRemote) {
-            // Spawn particles mostly on the boundaries to show the range, with few inside
-            for (int i = 0; i < 10; i++) {
-                double px = posX + (worldObj.rand.nextDouble() - 0.5) * width;
-                double py = posY + worldObj.rand.nextDouble() * height;
-                double pz = posZ + (worldObj.rand.nextDouble() - 0.5) * length;
-
-                // Force to a boundary face
-                int face = worldObj.rand.nextInt(3);
-                if (face == 0) {
-                    px = posX + (worldObj.rand.nextBoolean() ? 0.5 : -0.5) * width;
-                } else if (face == 1) {
-                    py = posY + (worldObj.rand.nextBoolean() ? height : 0.0);
-                } else {
-                    pz = posZ + (worldObj.rand.nextBoolean() ? 0.5 : -0.5) * length;
-                }
-
-                worldObj.spawnParticle("reddust", px, py, pz, 1.0, 0.4, 0.0);
-                if (worldObj.rand.nextInt(4) == 0) {
-                    worldObj.spawnParticle("largesmoke", px, py, pz, 0, 0.0, 0);
-                }
-            }
-
-            // Spawn a few particles inside
-            for (int i = 0; i < 2; i++) {
-                double px = posX + (worldObj.rand.nextDouble() - 0.5) * width;
-                double py = posY + worldObj.rand.nextDouble() * height;
-                double pz = posZ + (worldObj.rand.nextDouble() - 0.5) * length;
-
-                worldObj.spawnParticle("reddust", px, py, pz, 1.0, 0.4, 0.0);
-                if (worldObj.rand.nextInt(5) == 0) {
-                    worldObj.spawnParticle("largesmoke", px, py, pz, 0, 0.0, 0);
-                }
-            }
-        } else {
+        if (!worldObj.isRemote) {
             remainingTicks--;
 
             if (remainingTicks < 0) {
@@ -109,6 +78,10 @@ public class EntityHeliosBurningField extends Entity {
             }
         }
     }
+
+    public float halfWidth() { return width*.5F; }
+    public float halfLength() { return length*.5F; }
+    public int lifetime() { return remainingTicks; }
 
     private void pulseDamage() {
         // Enlarge AABB to definitely cover the rotated box
@@ -155,14 +128,14 @@ public class EntityHeliosBurningField extends Entity {
                 DamageSource src = owner != null ? DamageSource.causePlayerDamage(owner) : DamageSource.generic;
                 src.setFireDamage();
 
-                int previousHurtResistant = target.hurtResistantTime;
-                target.hurtResistantTime = 0; // Allow damage even if just hit by bullet
+
+
 
                 double mx = target.motionX;
                 double my = target.motionY;
                 double mz = target.motionZ;
 
-                if (target.attackEntityFrom(src, damage)) {
+                if (com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target,src,damage)) {
                     target.motionX = mx;
                     target.motionY = my;
                     target.motionZ = mz;
@@ -171,8 +144,8 @@ public class EntityHeliosBurningField extends Entity {
                     }
                 }
 
-                target.hurtResistantTime = previousHurtResistant; // Restore if we didn't want to clear it completely
-                                                                  // for everything
+
+
             }
         }
     }
@@ -184,6 +157,7 @@ public class EntityHeliosBurningField extends Entity {
         forwardZ = nbt.getFloat("ForwardZ");
         rightX = nbt.getFloat("RightX");
         rightZ = nbt.getFloat("RightZ");
+        rotationYaw = (float)Math.toDegrees(Math.atan2(-forwardX,forwardZ));
 
         // Don't keep around fields if loaded without owner context reliably, or we can just let them die quickly
         if (remainingTicks <= 0) this.setDead();

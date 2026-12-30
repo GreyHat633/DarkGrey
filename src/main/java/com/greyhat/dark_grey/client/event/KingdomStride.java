@@ -24,6 +24,7 @@ public final class KingdomStride {
         double length = Math.hypot(message.dx, message.dz);
         if (p == null || !p.isEntityAlive() || !KingdomCombat.held(p) || message.dimension != p.dimension
             || !Double.isFinite(length) || length < 0.01 || length > 24.001) return;
+        com.greyhat.dark_grey.client.render.WeaponMotion.dash(p);
         runner = p;
         dash = message;
         startX = p.posX;

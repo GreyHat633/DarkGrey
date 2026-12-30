@@ -96,7 +96,7 @@ public final class KingdomChargeInput {
         boolean full = confirmed >= skill.chargeTicks || p.ticksExisted - started >= skill.chargeTicks;
         send(tap || !full ? KingdomChargeMessage.CANCEL : KingdomChargeMessage.RELEASE);
         clear();
-        if ((!tap && !full) || !KingdomBladeRenderer.press(p, container)) return;
+        if ((!tap && !full) || !KingdomBladeRenderer.press(p, container, !tap)) return;
         p.swingItem();
         if (!tap) return;
         // 单击实体仍走原版交互距离检查、近战事件和命中回调。
@@ -148,7 +148,9 @@ public final class KingdomChargeInput {
         preview.fz = dir.zCoord;
         preview.span = skill.waveLength + (skill.chargedLength - skill.waveLength) * progress;
         preview.depth = skill.waveWidth + (skill.chargedWidth - skill.waveWidth) * progress;
-        preview.range = preview.depth + 1.35;
+        // 蓄力时将弧面收在持剑者附近，避免满蓄力的刃尖预先伸出十格。
+        preview.depth *= .30;
+        preview.range = preview.depth + 1.05;
         preview.speed = 0;
         double offsetY = owner.boundingBox.minY - owner.posY + owner.height * 0.64;
         RenderKingdomArc.drawCharge(preview, offsetY, owner.ticksExisted + t, progress);

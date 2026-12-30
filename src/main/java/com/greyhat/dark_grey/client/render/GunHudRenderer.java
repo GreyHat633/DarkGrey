@@ -39,6 +39,7 @@ public class GunHudRenderer {
         }
 
         ItemRPGGun gun = (ItemRPGGun) heldStack.getItem();
+        if(gun instanceof com.greyhat.dark_grey.item.ItemDepthGun)return;
 
         NBTTagCompound nbt = heldStack.getTagCompound();
         boolean legacyBoneCannonLoaded = (nbt != null && nbt.getBoolean("DarkGreyBoneCannonLoaded"));
@@ -87,6 +88,9 @@ public class GunHudRenderer {
         ItemStack usingItem = player.getItemInUse();
         boolean reloading = (usingItem != null && usingItem.getItem() instanceof ItemRPGGun);
 
+        int left=nbt==null?0:nbt.getInteger(com.greyhat.dark_grey.combat.GunGear.LEFT);
+        if(left>0){reloading=true;reloadTicks=nbt.getInteger(com.greyhat.dark_grey.combat.GunGear.TOTAL);}
+        else if(reloading)reloadTicks=com.greyhat.dark_grey.combat.GunGear.duration(player,reloadTicks);
         if (loadedAmmo <= 0 && !reloading) {
             return; // Nothing to show
         }
@@ -103,7 +107,7 @@ public class GunHudRenderer {
         int yBase = height / 2 + 15;
 
         if (reloading && loadedAmmo < capacity) {
-            int inUse = player.getItemInUseDuration(); // This goes UP from 0
+            int inUse = left>0?reloadTicks-left:player.getItemInUseDuration(); // This goes UP from 0
             float progress = Math.min(1.0f, (float) inUse / (float) reloadTicks);
 
             String text = "\u88C5\u586B\u4E2D... (" + String.format("%.1f", inUse / 20.0f)

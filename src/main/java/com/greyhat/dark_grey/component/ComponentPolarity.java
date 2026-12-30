@@ -150,9 +150,9 @@ public class ComponentPolarity implements IRPGComponent, IOnHit, IOnRightClick, 
                 setMode(stack, mode);
                 world.playSoundAtEntity(player, "random.click", 0.8F, 1.0F);
                 if (mode == MODE_POSITIVE) {
-                    player.addChatMessage(new ChatComponentText("\u00a7c当前极性：正极"));
+                    player.addChatMessage(new ChatComponentText("\u00a7c武器极性：正极"));
                 } else {
-                    player.addChatMessage(new ChatComponentText("\u00a79当前极性：负极"));
+                    player.addChatMessage(new ChatComponentText("\u00a79武器极性：负极"));
                 }
             } else {
                 int mode = getMode(stack);

@@ -11,6 +11,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.DamageSource;
+import com.greyhat.dark_grey.network.WeaponBurstMessage;
 import net.minecraft.world.World;
 
 import com.greyhat.dark_grey.api.CombatTargeting;
@@ -65,15 +66,20 @@ public class EntityScythe extends Entity {
                 final List<Entity> list = this.worldObj.getEntitiesWithinAABBExcludingEntity((Entity) this.owner, aabb);
                 final DamageSource source = RPGDamageSources.causeCasterDamage(this.owner);
                 final float damage = 35.0f;
+                WeaponBurstMessage cuts=null;
                 for (final Entity entity : list) {
                     final double deltaX = entity.posX - this.owner.posX;
                     final double deltaZ = entity.posZ - this.owner.posZ;
                     if (entity instanceof EntityLivingBase
                         && CombatTargeting.canDamage(this.owner, (EntityLivingBase) entity, false)
                         && deltaX * deltaX + deltaZ * deltaZ <= SWEEP_RADIUS * SWEEP_RADIUS) {
-                        entity.attackEntityFrom(source, damage);
+                        if(entity.attackEntityFrom(source,damage)) {
+                            if(cuts==null) cuts=WeaponBurstMessage.contacts(WeaponBurstMessage.SCYTHE_HIT,posX,posY,posZ);
+                            cuts.contact(entity.posX,entity.boundingBox.minY+entity.height*.52,entity.posZ,.42+entity.width*.39);
+                        }
                     }
                 }
+                if(cuts!=null) cuts.send(worldObj);
             }
             if (this.ticksExisted >= 20) {
                 this.setDead();

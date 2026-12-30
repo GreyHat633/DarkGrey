@@ -96,7 +96,11 @@ public class MarkTargetPanelRenderer {
                     }
 
                     String extraStr = "";
-                    if ("poison".equals(instance.markId)) {
+                    if ("decompression".equals(instance.markId)) {
+                        double remaining = Math.max(0, instance.stableUntilWorldTime - now) / 20.0;
+                        stateStr = String.format(java.util.Locale.ROOT, "剩余 %.1fs", remaining);
+                        extraStr = " | 易伤 +" + (8 * instance.stacks) + "%";
+                    } else if ("poison".equals(instance.markId)) {
                         extraStr = " | 预计伤害: " + instance.stacks;
                     } else if ("fracture".equals(instance.markId)) {
                         extraStr = " | 减速: " + (instance.stacks * 10) + "%";

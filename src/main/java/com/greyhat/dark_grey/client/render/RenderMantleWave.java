@@ -53,7 +53,7 @@ public final class RenderMantleWave extends Render {
             if (!e.pillar && density > 0) {
                 double dist2 = x * x + y * y + z * z;
                 if (dist2 < 40 * 40) {
-                    GL11.glDepthMask(true);
+                    GL11.glDepthMask(fade==1);
                     m.startDrawingQuads();
                     m.setBrightness(0xF000F0);
                     rubble(m, e, age, fade, density * (dist2 < 24 * 24 ? 1 : 0.5));
@@ -69,46 +69,41 @@ public final class RenderMantleWave extends Render {
     private static double clamp(double v) { return Math.max(0, Math.min(1, v)); }
     private static double rand(int i) { return MartyrCloudMesh.random(i); }
 
-    private static void band(Tessellator m, int i, double a, double b, double y, double h,
-        int inner, int outer, double alpha, double beta) {
-        m.setColorRGBA_I(inner, (int) (255 * alpha));
-        m.addVertex(X[i] * a, y, Z[i] * a);
-        m.addVertex(X[i + 1] * a, h, Z[i + 1] * a);
-        m.setColorRGBA_I(outer, (int) (255 * beta));
-        m.addVertex(X[i + 1] * b, h, Z[i + 1] * b);
-        m.addVertex(X[i] * b, y, Z[i] * b);
-    }
-
+    // Scan just the active annulus, on a half-block grid. Sample the same
+    // surface as the original wave. A blocked cell never joins its neighbours.
     private static void front(Tessellator m, EntityMantleWave e, double age, double fade, double density) {
-        double r = e.radius * clamp(age / e.travel);
-        if (r < 0.01) return;
-        double prev = e.terrain.height(r, 0) - e.y0;
-        for (int i = 0; i < N; i++) {
-            double a = prev;
-            prev = e.terrain.height(X[i + 1] * r, Z[i + 1] * r) - e.y0;
-            if (!Double.isFinite(a) || !Double.isFinite(prev) || Math.abs(a - prev) > 1.01) continue;
-            double noise = rand(i + 41), light = fade * (0.82 + 0.18 * Math.sin(age * 0.24 + i * 0.33));
-            double y = a + 0.065, h = prev + 0.065;
-            double back = Math.max(0, r - 0.20 - noise * 0.16);
-            band(m, i, Math.max(0, back - 0.68), back, y, h, 0x522535, 0xF55510, 0, light * 0.65);
-            band(m, i, back, Math.max(back, r - 0.058), y + 0.012, h + 0.012, 0xAF3612, 0xFF9622, light * 0.65, light);
-            band(m, i, Math.max(0, r - 0.058), r, y + 0.018, h + 0.018, 0xFFE5A0, 0xFFB432, light, light);
-            band(m, i, r, r + 0.22, y, h, 0xFF7723, 0xF64A0C, light * 0.7, 0);
-            if (r > 0.5 && i % 3 != 1) {
-                double height = (0.045 + 0.12 * noise) * fade;
-                m.setColorRGBA_I(0xFF8223, (int) (180 * light));
-                m.addVertex(X[i] * r, y, Z[i] * r);
-                m.addVertex(X[i + 1] * r, h, Z[i + 1] * r);
-                m.setColorRGBA_I(0xFFB851, 0);
-                m.addVertex(X[i + 1] * r, h + height, Z[i + 1] * r);
-                m.addVertex(X[i] * r, y + height, Z[i] * r);
+        double r=e.radius*clamp(age/e.travel);
+        if(r<.01) return;
+        double outer=2*(r+.27), inner=2*Math.max(0,r-.66);
+        int n=(int)outer;
+        for(int i=-n;i<=n;i++) {
+            int end=(int)Math.sqrt(outer*outer-i*i);
+            int start=(int)Math.ceil(Math.sqrt(Math.max(0,inner*inner-i*i)));
+            for(int j=start;j<=end;j++) {
+                double back=r-.5*Math.sqrt(i*i+j*j);
+                double light=fade*smooth((back+.27)/.23)*smooth((.66-back)/.48);
+                if(light<=.002) continue;
+                for(int s=-1;s<=1;s+=2) {
+                    if(j==0 && s==1) continue;
+                    double x=i*.5,z=j*.5*s;
+                    double y=e.terrain.height(x,z)-e.y0;
+                    if(!Double.isFinite(y)) continue;
+                    int seed=(i+40)*97+(j*s+40);
+                    double noise=rand(seed);
+                    double top=y+.052;
+                    BlockFx.tile(m,x,top,z,.25,.25,noise>.5?0xb53516:0x963020,light*.91);
+                    double dx=i==0?0:Math.copySign(.125,i), dz=j==0?0:s*.125;
+                    boolean horizontal=Math.abs(i)<j;
+                    BlockFx.tile(m,x+(horizontal?0:dx),top+.01,z+(horizontal?dz:0),
+                        horizontal?.25:.125,horizontal?.125:.25,noise>.37?0xff9422:0xff621a,light);
+                    if(noise>.22)
+                        BlockFx.tile(m,x+dx,top+.017,z+dz,.125,.125,noise>.63?0xffed9b:0xffba36,light);
+                    if(back>0 && rand(seed+271)<.15*density) {
+                        double h=Math.sin(Math.PI*back/.66)*(.34+.49*noise);
+                        block(m,x,top+h,z,.0625,seed,light,true);
+                    }
+                }
             }
-            if (i % 8 != 0 || r < 0.6 || rand(372 + i) > density * Math.min(1, r * 0.24)) continue;
-            double t = (age / 13 + noise * 3) % 1;
-            double dist = Math.max(0, r - 0.45 * t);
-            double size = (0.025 + rand(512 + i) * 0.065) * Math.sin(t * Math.PI);
-            block(m, X[i] * dist, y + (0.44 + 0.64 * noise) * Math.sin(Math.PI * t),
-                Z[i] * dist, size, i, fade, true);
         }
     }
 
@@ -136,112 +131,63 @@ public final class RenderMantleWave extends Render {
                 int angle = (j * N / count + row * 19) % N;
                 double r = center + (rand(seed + 79) - 0.5) * 0.18;
                 double x = X[angle] * r, z = Z[angle] * r;
-                double y = e.terrain.height(x, z) - e.y0;
-                if (!Double.isFinite(y)) continue;
-                double h = (0.38 + 0.48 * rand(seed + 509)) * lift;
-                double width = (0.22 + 0.17 * rand(seed + 117)) * Math.min(1, lift * 3);
-                double depth = width * (0.52 + 0.31 * rand(seed + 211));
-                int turn = (angle + N - 6 + (int) (13 * rand(seed + 53))) % N;
-                double u = X[turn], v = Z[turn];
-                double ax = x - v * width, az = z + u * width;
-                double bx = x + v * width, bz = z - u * width;
-                double dx = u * depth, dz = v * depth;
-                double high = y + h, low = y + h * (0.59 + 0.36 * rand(seed + 68));
-                int shade = BASALT[seed % BASALT.length];
-                face(m, ax-dx, az-dz, high, bx-dx, bz-dz, high, y, shade);
-                face(m, bx-dx, bz-dz, high, bx+dx, bz+dz, low, y, 0x2F2632);
-                face(m, bx+dx, bz+dz, low, ax+dx, az+dz, low, y, shade);
-                face(m, ax+dx, az+dz, low, ax-dx, az-dz, high, y, 0x473E49);
-                m.setColorRGBA_I(seed % 3 == 0 ? 0xBAA39A : 0x948488, 255);
-                m.addVertex(ax-dx,high,az-dz); m.addVertex(bx-dx,high,bz-dz);
-                m.setColorRGBA_I(0x695962, 255);
-                m.addVertex(bx+dx,low,bz+dz); m.addVertex(ax+dx,low,az+dz);
+                x=Math.rint(x*8)/8.;
+                z=Math.rint(z*8)/8.;
+                double y=e.terrain.height(x,z)-e.y0;
+                if(!Double.isFinite(y)) continue;
+                double h=(.38+.48*rand(seed+509))*lift;
+                double scale=Math.min(1,lift*3);
+                double w=(seed%3==0?.25:.1875)*scale;
+                double d=(seed%4==0?.25:.1875)*scale;
+                double base=y+Math.min(.12,h*.32);
+                BlockFx.column(m,x,y-.03,z,w,d,base,0xe95417,fade,false);
+                BlockFx.column(m,x,base,z,w,d,y+h,BASALT[seed%6],fade,false);
+                BlockFx.tile(m,x,y+h+.002,z,w*.84,d*.84,seed%3==0?0xb19b91:0x867b85,fade);
             }
         }
     }
 
-    private static void face(Tessellator m, double x, double z, double h, double u, double v, double k,
-        double ground, int shade) {
-        m.setColorRGBA_I(0xF1641B, 255);
-        m.addVertex(x,ground-0.035,z); m.addVertex(u,ground-0.035,v);
-        m.setColorRGBA_I(shade, 255);
-        m.addVertex(u,k,v); m.addVertex(x,h,z);
-    }
-
-    /** 破土、顶升、崩落三个阶段。中柱在第八刻接近抛物线顶点。 */
     private static void pillar(Tessellator m, double age, double height, double fade, double density) {
-        double t = clamp(age / 8), sink = clamp((age - 9) / 9);
-        double heightNow = height * (2 * t - t * t) * (1 - sink * sink);
-        if (heightNow < 0.02) return;
-        for (int i = 0; i < N; i++) {
-            double radius = 0.47 + 0.62 * clamp(age / 8) + 0.12 * rand(i);
-            band(m, i, 0.23, radius, 0.05, 0.05, 0xFFFF8D, 0xFF5314, 0.89 * fade, 0);
+        double t=clamp(age/8), sink=clamp((age-9)/9);
+        double up=height*(2*t-t*t)*(1-sink*sink);
+        if(up<.02) return;
+        for(int ix=-2;ix<=2;ix++) for(int iz=-2;iz<=2;iz++) {
+            int d=ix*ix+iz*iz;
+            if(d>5 || d==0) continue;
+            int seed=(ix+2)*5+iz+2;
+            double a=fade*clamp(1.3+3*t-d*.64);
+            BlockFx.tile(m,.375*ix,.04,.375*iz,.1875,.1875,d>2?0xe85819:0xffba37,a);
+            if(d==1 || d==2)
+                spire(m,ix*.5625,iz*.5625,.173,up*(.23+.37*rand(seed+26)),seed,a);
         }
-        spire(m, 0, 0, 0.43, heightNow * 0.96, 0.0, 0, fade);
-        for (int i = 0; i < 5; i++) {
-            double angle = TAU * i / 5 + 0.38, s = 0.42 + rand(i + 32) * 0.12;
-            spire(m, s * Math.cos(angle), s * Math.sin(angle), 0.18 + 0.06 * rand(i + 72),
-                heightNow * (0.24 + 0.36 * rand(i + 26)), angle, i + 1, fade);
-        }
-        for (int i = 0; i < (int) (24 * density); i++) {
-            double a = 2.39996 * i, t1 = clamp((age - rand(i) * 3) / 14);
-            if (t1 <= 0 || t1 >= 1) continue;
-            double dist = 0.32 + t1 * (0.52 + rand(i + 17) * 0.86);
-            double y = 4 * t1 * (1 - t1) * Math.min(height, 0.52 + rand(91 + i) * 1.48);
-            block(m, Math.cos(a) * dist, y, Math.sin(a) * dist, 0.03 + rand(i + 313) * 0.08,
-                i, fade * (1 - t1 * t1), i % 3 == 0);
+        spire(m,0,0,.38,up*.96,0,fade);
+        for(int i=0;i<(int)(24*density);i++) {
+            double a=2.39996*i, f=clamp((age-rand(i)*3)/14);
+            if(f<=0 || f>=1) continue;
+            double distance=.32+f*(.52+rand(i+17)*.86);
+            double y=4*f*(1-f)*Math.min(height,.52+rand(91+i)*1.48);
+            block(m,Math.cos(a)*distance,y,Math.sin(a)*distance,.03+rand(i+313)*.08,
+                i,fade*(1-f*f),i%3==0);
         }
     }
 
-    private static void block(Tessellator m, double x, double y, double z, double r,
-        int seed, double fade, boolean hot) {
-        if (r <= 0) return;
-        int color = hot ? 0xFF922E : BASALT[seed % 6];
-        int opacity = (int) (255 * fade);
-        m.setColorRGBA_I(color, opacity);
-        m.addVertex(x-r,y-r,z-r); m.addVertex(x+r,y-r,z-r);
-        m.addVertex(x+r,y+r,z-r); m.addVertex(x-r,y+r,z-r);
-        m.addVertex(x-r,y-r,z+r); m.addVertex(x+r,y-r,z+r);
-        m.addVertex(x+r,y+r,z+r); m.addVertex(x-r,y+r,z+r);
-        m.setColorRGBA_I(hot ? 0xE0521B : 0x362536, opacity);
-        for (int j = -1; j <= 1; j += 2) {
-            double a = x + j * r;
-            m.addVertex(a,y-r,z-r); m.addVertex(a,y-r,z+r);
-            m.addVertex(a,y+r,z+r); m.addVertex(a,y+r,z-r);
-        }
-        m.setColorRGBA_I(hot ? 0xFFEFA1 : 0x87797A, opacity);
-        m.addVertex(x-r,y+r,z-r); m.addVertex(x+r,y+r,z-r);
-        m.addVertex(x+r,y+r,z+r); m.addVertex(x-r,y+r,z+r);
+    private static void block(Tessellator m,double x,double y,double z,double r,int seed,double fade,boolean hot) {
+        BlockFx.column(m,x,y-r,z,r,r,y+r,hot?0xff922e:BASALT[seed%6],fade,true);
     }
 
-    private static void spire(Tessellator m, double x, double z, double r, double h, double angle,
-        int seed, double fade) {
-        int alpha = (int) (255 * fade);
-        double lean = seed == 0 ? 0 : r * 0.72, tx = x + Math.cos(angle) * lean, tz = z + Math.sin(angle) * lean;
-        for (int j = 0; j < 6; j++) {
-            double a = angle + TAU * j / 6, b = angle + TAU * (j + 1) / 6;
-            double ax = Math.cos(a) * r, az = Math.sin(a) * r, bx = Math.cos(b) * r, bz = Math.sin(b) * r;
-            double ya = h * (0.88 + 0.12 * rand(j + 53 * seed));
-            double yb = h * (0.88 + 0.12 * rand((j + 1) % 6 + 53 * seed));
-            double p = tx + ax * 0.81, q = tz + az * 0.81, u = tx + bx * 0.81, v = tz + bz * 0.81;
-            m.setColorRGBA_I(0xB13E17, alpha);
-            m.addVertex(x+ax,-0.04,z+az); m.addVertex(x+bx,-0.04,z+bz);
-            m.setColorRGBA_I(BASALT[(j + seed) % 6], alpha);
-            m.addVertex(u,yb,v); m.addVertex(p,ya,q);
-            m.setColorRGBA_I(0x96888A, alpha);
-            m.addVertex(p,ya,q); m.addVertex(u,yb,v);
-            m.setColorRGBA_I(0x655461, alpha);
-            m.addVertex(tx,h,tz); m.addVertex(tx,h,tz);
-            // 熔岩裂隙沿着六棱柱的切面延伸。
-            m.setColorRGBA_I(0xFF8427, alpha);
-            m.addVertex(x+ax*1.02,0,z+az*1.02);
-            m.addVertex(x+ax*0.88+bx*0.14,0,z+az*0.88+bz*0.14);
-            m.setColorRGBA_I(0xFFBD36, alpha / 2);
-            double t = 0.32 + 0.57 * rand(j + seed * 27);
-            double ex = (x + ax) * (1-t) + p*t + ax*0.02, ez = (z + az) * (1-t) + q*t + az*0.02;
-            m.addVertex(ex+(bx-ax)*0.025,ya*t,ez+(bz-az)*0.025); m.addVertex(ex,ya*t,ez);
+    private static void spire(Tessellator m,double x,double z,double w,double h,int seed,double fade) {
+        BlockFx.column(m,x,-.035,z,w,w,h*.18,0xb13519,fade,false);
+        BlockFx.column(m,x,h*.18,z,w,w,h*.74,BASALT[seed%6],fade,false);
+        BlockFx.column(m,x,h*.74,z,w*.91,w*.91,h*.80,0xf97620,fade,false);
+        BlockFx.column(m,x,h*.80,z,w*.87,w*.87,h,0x786877,fade,false);
+        BlockFx.tile(m,x,h+.003,z,w*.57,w*.57,0xa79798,fade);
+        for(int s=-1;s<=1;s+=2) {
+            double d=w*.17*s;
+            BlockFx.column(m,x+d,h*.15,z+w*s,w*.15,.014,h*.47,0xfc631e,fade,false);
+            BlockFx.column(m,x,h*.47,z+w*s,w*.15,.014,h*.58,0xffac28,fade,false);
         }
     }
+
 
     @Override
     protected ResourceLocation getEntityTexture(Entity entity) { return null; }

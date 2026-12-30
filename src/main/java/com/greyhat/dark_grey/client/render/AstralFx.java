@@ -16,8 +16,17 @@ final class AstralFx {
     }
 
     static void push(double x, double y, double z) {
+        push(x,y,z,false);
+    }
+
+    static void pushSmooth(double x,double y,double z) {
+        push(x,y,z,true);
+    }
+
+    private static void push(double x,double y,double z,boolean smooth) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT
-            | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TEXTURE_BIT);
+            | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TEXTURE_BIT | (smooth ? GL11.GL_LIGHTING_BIT : 0));
+        if (smooth) GL11.glShadeModel(GL11.GL_SMOOTH);
         GL11.glPushMatrix();
         GL11.glTranslated(x, y, z);
         GL11.glDisable(GL11.GL_CULL_FACE);

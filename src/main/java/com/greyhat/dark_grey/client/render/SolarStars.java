@@ -17,7 +17,7 @@ import com.greyhat.dark_grey.network.UndergroundSunExplosionMessage;
 public final class SolarStars {
     public static final SolarStars INSTANCE = new SolarStars();
     private static final double TAU = 2*Math.PI;
-    private static final int LIFE = 28;
+    private static final int LIFE = 44;
     private final ArrayDeque<Flash> bursts = new ArrayDeque<>();
     private World world;
 
@@ -111,13 +111,13 @@ public final class SolarStars {
     static void draw(Tessellator m,double age,double radius,double density) {
         double phase=age/LIFE;
         double bloom=1-Math.pow(1-Math.min(1,(age+.3)/8),3);
-        double fade=1-smooth((phase-.26)/.74);
+        double fade=Math.pow(1-smooth((phase-.10)/.90),1.35);
         double spin=.07*Math.sin(phase*Math.PI);
         double r=Math.min(5.3,radius*.24)*bloom;
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
         m.startDrawingQuads();
         m.setBrightness(0xf000f0);
-        star(m,0,0,0,r*(1-.09*phase),spin,fade,true);
+        star(m,0,0,0,r*(1+.16*phase),spin,fade,true);
         for (int k=0;k<2;k++) {
             double d=r*(k==0 ? .318 : .356);
             for (int i=0;i<96;i++) {
@@ -129,9 +129,20 @@ public final class SolarStars {
                 point(m,0,0,0,a,d+r*.012,0xfff5b4,235*fade);
             }
         }
+        // 八角镀金星的长短光束逐格亮起，边缘金箔与爆心共用淡出曲线。
+        for(int i=0;i<8;i++) {
+            double a=i*TAU/8+spin,s=r*(i%2==0?1:.68);
+            for(int j=0;j<7;j++) {
+                double q=.42+.12*j;
+                double x=Math.rint(Math.cos(a)*q*32)*s/32,y=Math.rint(Math.sin(a)*q*32)*s/32;
+                double b=s*(.055-.0043*j);
+                double f=fade*smooth((age-.7*j)/2.6);
+                BlockFx.column(m,x,y-b,.015,b,.007,y+b,j%3==0?0xfff6bc:0xffb523,f,true);
+            }
+        }
         int count=(int)(32*density);
         for (int i=0;i<count;i++) {
-            double q=(age-(i%6))/22;
+            double q=(age-(i%6))/35;
             if (q<=0 || q>=1) continue;
             double a=i*2.399963+.08*q;
             double d=radius*(.18+.021*(i%13))*(1-Math.pow(1-q,3));

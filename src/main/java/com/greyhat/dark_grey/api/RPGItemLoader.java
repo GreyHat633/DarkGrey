@@ -82,7 +82,7 @@ public class RPGItemLoader {
                 if (texture != null && !texture.isEmpty()) {
                     rpgItem.setTextureName(texture);
                 }
-                rpgItem.setCreativeTab(DarkGrey.creativeTab);
+                rpgItem.setCreativeTab(rpgItem instanceof ItemRPGArmor ? DarkGrey.armorTab : DarkGrey.creativeTab);
                 rpgItem.setMaxStackSize(config.maxStackSize);
                 pendingItems.add(new PendingItem(id, type, texture, rpgItem, components.size()));
             }
@@ -133,6 +133,11 @@ public class RPGItemLoader {
     private static Item createItemForType(String type, String id, Item.ToolMaterial toolMaterial,
         ArmorMaterial armorMaterial, List<IRPGComponent> components) {
         if (type == null) return null;
+        if (id.matches("scope_[1248]x"))return new com.greyhat.dark_grey.item.ItemSight(id,components);
+        if (com.greyhat.dark_grey.item.ItemDepthGun.accepts(id))
+            return new com.greyhat.dark_grey.item.ItemDepthGun(id,toolMaterial,components);
+        if (com.greyhat.dark_grey.item.ItemDepthRelic.accepts(id))
+            return new com.greyhat.dark_grey.item.ItemDepthRelic(id, toolMaterial, components);
 
         switch (type) {
             // —— Weapons ——

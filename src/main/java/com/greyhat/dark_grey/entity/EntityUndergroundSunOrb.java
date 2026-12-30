@@ -48,6 +48,11 @@ public class EntityUndergroundSunOrb extends Entity implements IEntityAdditional
     private int flyingTicks;
     private int ownerMissingTicks;
     private boolean exploded;
+    private boolean linkedLaunchSupported;
+
+    public boolean supportsLinkedLaunch() {
+        return linkedLaunchSupported;
+    }
 
     public EntityUndergroundSunOrb(World world) {
         super(world);
@@ -385,7 +390,7 @@ public class EntityUndergroundSunOrb extends Entity implements IEntityAdditional
                     if (this.ignoreHurtResistance) {
                         RPGDamageSources.dealDamageWithoutInvulnerability(target, source, this.explosionDamage);
                     } else {
-                        target.attackEntityFrom(source, this.explosionDamage);
+                        com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, source, this.explosionDamage);
                     }
                 }
             }
@@ -464,6 +469,8 @@ public class EntityUndergroundSunOrb extends Entity implements IEntityAdditional
         buf.writeFloat(this.orbitRadius);
         buf.writeFloat(this.orbitHeight);
         buf.writeFloat(this.orbitSpeed);
+        // 旧服没有这个尾标，客户端只显示计数，不向旧服发送新消息。
+        buf.writeByte(1);
     }
 
     @Override
@@ -474,6 +481,7 @@ public class EntityUndergroundSunOrb extends Entity implements IEntityAdditional
         this.orbitRadius = buf.readFloat();
         this.orbitHeight = buf.readFloat();
         this.orbitSpeed = buf.readFloat();
+        this.linkedLaunchSupported = buf.isReadable() && buf.readUnsignedByte() == 1;
 
         this.dataWatcher.updateObject(10, this.orbState);
         this.dataWatcher.updateObject(11, this.ownerEntityId);

@@ -24,8 +24,7 @@ import com.greyhat.dark_grey.entity.EntityMantleWave;
 public final class ComponentMantleCollapse implements IRPGComponent, IOnHeldTick, IOnLeftClick, IHasTooltip {
     public static final String ID = "mantle_collapse";
     public static final String ANIMATION = "DarkGreyMantleSwing";
-    private static final String LAST = "DarkGreyMantleHeld", COUNT = "DarkGreyMantleHeldTicks",
-        READY = "DarkGreyMantleReady", UNTIL = "DarkGreyMantlePowerEnd", POWER = "DarkGreyMantlePower";
+    private static final String READY = "DarkGreyMantleReady", UNTIL = "DarkGreyMantlePowerEnd", POWER = "DarkGreyMantlePower";
     public int swingTicks = 30, interval = 40, radius = 10, strengthTicks = 200, window = 200, immunity = 400;
     public float speed = 2, multiplier = 1;
 
@@ -74,17 +73,39 @@ public final class ComponentMantleCollapse implements IRPGComponent, IOnHeldTick
     @Override
     public void onHeldTick(ItemStack stack, World world, EntityPlayer p) {
         if (world.isRemote || !p.isEntityAlive() || p.isPlayerSleeping() || stack != p.getCurrentEquippedItem()) return;
-        NBTTagCompound data = p.getEntityData();
-        long now = world.getTotalWorldTime(), last = data.getLong(LAST);
-        if (data.hasKey(LAST) && now == last) return;
-        long count = last == now - 1 ? data.getLong(COUNT) + 1 : 1;
-        data.setLong(LAST, now);
-        data.setLong(COUNT, count >= interval ? 0 : count);
         // 短时间续上缓慢，切走后自然结束，不清除其他来源的长效或更高级药水。
         PotionEffect slow = p.getActivePotionEffect(Potion.moveSlowdown);
         if (slow == null || slow.getAmplifier() < 3 || (slow.getAmplifier() == 3 && slow.getDuration() <= 2))
             p.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 6, 3));
-        if (count >= interval) {
+    }
+
+    // Driven once per WorldTick.END. PlayerTick can arrive in bursts or skip a tick on a server.
+    private static final java.util.Map<EntityPlayer,Integer> HOLD =
+        new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    public static void tickWaves(World world) {
+        if (world.isRemote) return;
+        for (Object candidate : world.playerEntities) {
+            if (!(candidate instanceof EntityPlayer)) continue;
+            EntityPlayer p = (EntityPlayer)candidate;
+            ComponentMantleCollapse skill = p.worldObj == world && p.isEntityAlive() && !p.isPlayerSleeping()
+                ? held(p) : null;
+            if (skill == null) {
+                if (!HOLD.isEmpty()) HOLD.remove(p);
+                continue;
+            }
+            Integer previous = HOLD.get(p);
+            int count = previous == null ? 1 : previous + 1;
+            if (count < skill.interval) {
+                HOLD.put(p,count);
+                continue;
+            }
+            HOLD.remove(p);
+            skill.releaseWave(p,p.getCurrentEquippedItem());
+        }
+    }
+
+    private void releaseWave(EntityPlayer p, ItemStack stack) {
             float base = HeavyStrikeComponent.resolveWeaponAttackDamage(stack);
             // 部分装备模组会覆盖物品的 AttributeModifiers。此时仍按地幔崩坏配置结算。
             if (!(base>0 && Float.isFinite(base))) {
@@ -94,7 +115,6 @@ public final class ComponentMantleCollapse implements IRPGComponent, IOnHeldTick
             }
             float damage = base * multiplier;
             if (damage > 0 && Float.isFinite(damage)) EntityMantleWave.emit(p, this, damage);
-        }
     }
 
     public static void reward(EntityPlayer owner, int duration) {

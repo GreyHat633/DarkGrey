@@ -108,7 +108,7 @@ public class ComponentSlagEruptor implements IRPGComponent, IOnRightClick, IOnWe
     }
 
     public void fireOneShot(ItemStack held, World world, EntityPlayer player) {
-        GunMagazineHelper.consumeAmmo(held, 1);
+        if(!world.isRemote && com.greyhat.dark_grey.combat.GunGear.spent(player,1)>0)GunMagazineHelper.consumeAmmo(held, 1);
 
         if (!world.isRemote) {
             float spread = 0.8f;
@@ -159,7 +159,7 @@ public class ComponentSlagEruptor implements IRPGComponent, IOnRightClick, IOnWe
             EnumChatFormatting.LIGHT_PURPLE + "[引燃] " + EnumChatFormatting.GRAY + "该武器造成的有效直接攻击可以引爆目标身上的灼痕印记 (115%)");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.YELLOW + "长按右键：装填 (" + (loadTicksRequired / 20.0f) + "秒)");
-        tooltipLines.add(EnumChatFormatting.YELLOW + "左键长按：全自动开火 (5发/秒)");
+        tooltipLines.add(EnumChatFormatting.YELLOW + "按住左键全自动开火 · 每秒 5 发 · 射程 128 格");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.GREEN + "阳炎弹：");
         tooltipLines.add(EnumChatFormatting.GRAY + "  自带【火焰附加 I】词缀");

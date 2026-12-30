@@ -3,6 +3,13 @@ package com.greyhat.dark_grey.common;
 import net.minecraft.item.Item;
 
 public class ClientProxy extends CommonProxy {
+    @Override public void journalReply(com.greyhat.dark_grey.network.JournalSync state){
+        com.greyhat.dark_grey.client.render.GreyJournalScreen.receive(state);
+    }
+    @Override public void openJournal(boolean collect){
+        net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+            new com.greyhat.dark_grey.client.render.GreyJournalScreen(collect));
+    }
 
     @Override
     public void init(cpw.mods.fml.common.event.FMLInitializationEvent event) {
@@ -22,6 +29,12 @@ public class ClientProxy extends CommonProxy {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS
             .register(com.greyhat.dark_grey.client.render.PenancePreviewRenderer.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.greyhat.dark_grey.client.render.KingdomHud.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new com.greyhat.dark_grey.client.render.ClockSoulHud());
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.greyhat.dark_grey.client.render.SunOrbHud.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new com.greyhat.dark_grey.client.render.BloodBannerRenderer());
+        com.greyhat.dark_grey.client.render.KingdomBackTrail.register();
+        com.greyhat.dark_grey.client.render.RelicTrails.register();
+        com.greyhat.dark_grey.client.render.FrostEffects.register();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.greyhat.dark_grey.client.render.WeaponBursts.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.greyhat.dark_grey.client.render.CycleConstellation.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.greyhat.dark_grey.client.render.SolarStars.INSTANCE);
@@ -77,7 +90,10 @@ public class ClientProxy extends CommonProxy {
 
     @cpw.mods.fml.common.eventhandler.SubscribeEvent
     public void onMouseEvent(net.minecraftforge.client.event.MouseEvent event) {
-        if (com.greyhat.dark_grey.client.event.MantleInput.press(event)
+        // 在各武器独立处理左键之前附带投球，不取消或重放原攻击。
+        com.greyhat.dark_grey.client.render.SunOrbHud.INSTANCE.press(event);
+        if (com.greyhat.dark_grey.client.render.FrostEffects.press(event)
+            || com.greyhat.dark_grey.client.event.MantleInput.press(event)
             || com.greyhat.dark_grey.client.event.HeliumInput.press(event)) {
             event.setCanceled(true);
             return;
@@ -93,6 +109,15 @@ public class ClientProxy extends CommonProxy {
                 if (held != null && held.getItem() instanceof com.greyhat.dark_grey.api.IRPGItemContainer) {
                     com.greyhat.dark_grey.api.IRPGItemContainer container = (com.greyhat.dark_grey.api.IRPGItemContainer) held
                         .getItem();
+                    if (held.getItem() instanceof com.greyhat.dark_grey.item.ItemDepthGun) {
+                        com.greyhat.dark_grey.DarkGrey.NETWORK.sendToServer(new com.greyhat.dark_grey.network.ItanisModeSwitchMessage());
+                        event.setCanceled(true);
+                        return;
+                    }
+                    if (("ocean_anchor".equals(container.getRpgItemId()) || "abyss_pages".equals(container.getRpgItemId()) || "defilement".equals(container.getRpgItemId()))
+                        && (mc.objectMouseOver == null || mc.objectMouseOver.entityHit == null)) {
+                        com.greyhat.dark_grey.DarkGrey.NETWORK.sendToServer(new com.greyhat.dark_grey.network.ItanisModeSwitchMessage());
+                    }
                     if ("itanis".equals(container.getRpgItemId())
                         || "underground_sun".equals(container.getRpgItemId())) {
                         com.greyhat.dark_grey.DarkGrey.NETWORK
@@ -120,7 +145,7 @@ public class ClientProxy extends CommonProxy {
                     player.motionX = motionX;
                     player.motionY = motionY;
                     player.motionZ = motionZ;
-                    player.stepHeight = 0.5F;
+
                 }
             });
     }
@@ -167,7 +192,7 @@ public class ClientProxy extends CommonProxy {
                 com.greyhat.dark_grey.api.BeyondStarSatelliteManager manager = com.greyhat.dark_grey.api.BeyondStarSatelliteManager
                     .get(player);
                 if (manager != null) {
-                    manager.setSatellites(Math.max(0, Math.min(8, message.satellites)));
+                    manager.applyClientSync(message.satellites, message.fadeTicks);
                 }
             }
         });
@@ -230,7 +255,7 @@ public class ClientProxy extends CommonProxy {
                 for (int id : message.entityIds) {
                     net.minecraft.entity.Entity entity = world.getEntityByID(id);
                     if (entity != null) {
-                        spawnCurseParticles(world, entity.posX, entity.posY + entity.height / 2.0D, entity.posZ);
+                        com.greyhat.dark_grey.client.render.WeaponBursts.INSTANCE.curseTarget(entity);
                     }
                 }
             }
@@ -287,6 +312,7 @@ public class ClientProxy extends CommonProxy {
                     message.anchorY,
                     message.anchorZ,
                     message.radius,
+                    message.castStartWorldTime,
                     message.castEndWorldTime);
             }
         });
@@ -312,6 +338,11 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void scheduleKingdomStatus(final com.greyhat.dark_grey.network.KingdomStatusMessage message) {
         runOnClientThread(() -> com.greyhat.dark_grey.client.render.KingdomHud.INSTANCE.update(message));
+    }
+
+    @Override
+    public void scheduleFrost(final com.greyhat.dark_grey.network.FrostMessage message) {
+        runOnClientThread(() -> com.greyhat.dark_grey.client.render.FrostEffects.accept(message));
     }
 
     @Override
@@ -353,23 +384,6 @@ public class ClientProxy extends CommonProxy {
             .func_152344_a(runnable);
     }
 
-    private static void spawnCurseParticles(net.minecraft.world.World world, double x, double y, double z) {
-        for (int i = 0; i < 15; i++) {
-            double offsetX = world.rand.nextDouble() - 0.5D;
-            double offsetY = world.rand.nextDouble() - 0.5D;
-            double offsetZ = world.rand.nextDouble() - 0.5D;
-            world.spawnParticle(
-                "mobSpell",
-                x + offsetX,
-                y + offsetY,
-                z + offsetZ,
-                0.5D + world.rand.nextDouble() * 0.4D,
-                0.0D,
-                0.7D + world.rand.nextDouble() * 0.3D);
-            world.spawnParticle("witchMagic", x + offsetX, y + offsetY, z + offsetZ, 0.0D, 0.0D, 0.0D);
-        }
-        world.spawnParticle("largeexplode", x, y, z, 0.0D, 0.0D, 0.0D);
-    }
 
     private static void spawnUndergroundSunExplosion(
         com.greyhat.dark_grey.network.UndergroundSunExplosionMessage message) {
@@ -387,14 +401,14 @@ public class ClientProxy extends CommonProxy {
         double density = Math.min(1,Math.max(0,Config.particleDensity))*(setting==2 ? .15 : setting==1 ? .52 : 1);
         if (density <= 0) return;
 
-        world.spawnParticle("hugeexplosion", x, y, z, 0.0D, 0.0D, 0.0D);
-        for (int i = 0; i < (int)(5*density); i++) {
+        // 让星芒逐渐虚化，减少遮挡轮廓的白烟。
+        for (int i = 0; i < (int)(2*density); i++) {
             double ox = (world.rand.nextDouble() - 0.5D) * radius * 0.5D;
             double oy = (world.rand.nextDouble() - 0.5D) * radius * 0.5D;
             double oz = (world.rand.nextDouble() - 0.5D) * radius * 0.5D;
             world.spawnParticle("largeexplode", x + ox, y + oy, z + oz, 0.0D, 0.0D, 0.0D);
         }
-        for (int i = 0; i < (int)(144*density); i++) {
+        for (int i = 0; i < (int)(76*density); i++) {
             double angle = world.rand.nextDouble() * Math.PI * 2.0D;
             double dist = world.rand.nextDouble() * radius;
             double px = x + Math.cos(angle) * dist;
@@ -410,8 +424,26 @@ public class ClientProxy extends CommonProxy {
         }
     }
 
+    @Override public Object brewery(com.greyhat.dark_grey.brew.BrewContainer c){
+        return c==null?null:new com.greyhat.dark_grey.client.render.BrewScreen(c);
+    }
+    @Override public Object optics(net.minecraft.entity.player.EntityPlayer p){return new com.greyhat.dark_grey.client.render.SightGui(p);}
     @Override
     public void registerRenderers() {
+        com.greyhat.dark_grey.client.render.DepthHud.install();
+        com.greyhat.dark_grey.client.render.TideBloomRenderer.install();
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+            com.greyhat.dark_grey.entity.EntityTideBubble.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityEmberArrow.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityDefilementSeal.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityAbyssPage.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityCastAnchor.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityRelicWave.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityDepthBeam.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityIgnisField.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityFissionFlask.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntitySwampGrenade.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
+        cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(com.greyhat.dark_grey.entity.EntityCorrosiveRain.class,new com.greyhat.dark_grey.client.render.DepthRenderer());
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityMadokaArrow.class,
             new com.greyhat.dark_grey.client.render.RenderMadokaArrow());
@@ -436,25 +468,23 @@ public class ClientProxy extends CommonProxy {
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityRedSunFireball.class,
             new com.greyhat.dark_grey.client.render.RenderRedSunFireball());
+        com.greyhat.dark_grey.client.render.FlaskRenderer flasks = new com.greyhat.dark_grey.client.render.FlaskRenderer();
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(flasks);
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
-            com.greyhat.dark_grey.entity.EntityCorruptionBomb.class,
-            new com.greyhat.dark_grey.client.render.RenderCorruptionBomb());
+            com.greyhat.dark_grey.entity.EntityCorruptionBomb.class, flasks);
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityStarBullet.class,
             new com.greyhat.dark_grey.client.render.RenderStarBullet());
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityWolfsbaneBullet.class,
-            new com.greyhat.dark_grey.client.render.RenderWolfsbaneBullet(
-                cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "judgment_dice")));
+            new com.greyhat.dark_grey.client.render.GunRoundRenderer(com.greyhat.dark_grey.client.render.GunRoundRenderer.WOLF));
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
-            com.greyhat.dark_grey.entity.EntityBoneFlask.class,
-            new com.greyhat.dark_grey.client.render.RenderBoneFlask());
+            com.greyhat.dark_grey.entity.EntityBoneFlask.class, flasks);
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
-            com.greyhat.dark_grey.entity.EntityBoneSpikesField.class,
-            new com.greyhat.dark_grey.client.render.RenderInvisible());
+            com.greyhat.dark_grey.entity.EntityBoneSpikesField.class, flasks);
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityBoneMarrowProjectile.class,
-            new com.greyhat.dark_grey.client.render.RenderBoneMarrowProjectile());
+            new com.greyhat.dark_grey.client.render.GunRoundRenderer(com.greyhat.dark_grey.client.render.GunRoundRenderer.BONE));
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityBeyondStarSatellite.class,
             new com.greyhat.dark_grey.client.render.RenderBeyondStarSatellite());
@@ -463,7 +493,7 @@ public class ClientProxy extends CommonProxy {
             new com.greyhat.dark_grey.client.render.RenderBoneMeteor());
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntitySunflameBullet.class,
-            new com.greyhat.dark_grey.client.render.RenderSunflameBullet());
+            new com.greyhat.dark_grey.client.render.GunRoundRenderer(com.greyhat.dark_grey.client.render.GunRoundRenderer.SOLAR));
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityHeliosBurningField.class,
             new com.greyhat.dark_grey.client.render.RenderHeliosBurningField());
@@ -474,13 +504,10 @@ public class ClientProxy extends CommonProxy {
             com.greyhat.dark_grey.entity.EntityHydrothermalVent.class,
             new com.greyhat.dark_grey.client.render.RenderHydrothermalVent());
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
-            com.greyhat.dark_grey.entity.EntityFlamegoldFlask.class,
-            new net.minecraft.client.renderer.entity.RenderSnowball(
-                cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "flamegold_flask")));
-        // The burn volume supplies its own client particles. Never draw Forge's fallback entity box.
+            com.greyhat.dark_grey.entity.EntityFlamegoldFlask.class, flasks);
+        // 燃烧区域与飞行瓶共用客户端渲染器。
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
-            com.greyhat.dark_grey.entity.EntityFlamegoldBurningField.class,
-            new com.greyhat.dark_grey.client.render.RenderInvisible());
+            com.greyhat.dark_grey.entity.EntityFlamegoldBurningField.class, flasks);
 
         cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
             com.greyhat.dark_grey.entity.EntityPenanceThorns.class,
@@ -506,6 +533,24 @@ public class ClientProxy extends CommonProxy {
             .register(beyondStarRenderer);
 
         com.greyhat.dark_grey.client.render.SupernovaArmorModel.registerIcons();
+        if (com.greyhat.dark_grey.DarkGrey.tabIcon != null)
+            net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+                com.greyhat.dark_grey.DarkGrey.tabIcon, new com.greyhat.dark_grey.client.render.RuneBookIcon());
+        net.minecraft.item.Item frost = cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "frost_chord");
+        if (frost != null) net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+            frost, new com.greyhat.dark_grey.client.render.FrostBladeRenderer());
+        net.minecraft.item.Item anchor = cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey","ocean_anchor");
+        if(anchor!=null)net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(anchor,
+            com.greyhat.dark_grey.client.render.AnchorModel.INSTANCE);
+        net.minecraft.item.Item tide = cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "eternal_tide");
+        if (tide != null) net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+            tide, com.greyhat.dark_grey.client.render.FrostBladeRenderer.tide());
+        net.minecraft.item.Item hammer = cpw.mods.fml.common.registry.GameRegistry.findItem("dark_grey", "bone_crusher");
+        if (hammer != null) net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+            hammer, new com.greyhat.dark_grey.client.render.BoneHammerRenderer());
+
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new com.greyhat.dark_grey.client.render.HarvestInput());
+        com.greyhat.dark_grey.client.render.ArsenalRenderer.register();
 
         // Register Supernova planet renderer
         com.greyhat.dark_grey.client.render.SupernovaPlanetRenderer planetRenderer = new com.greyhat.dark_grey.client.render.SupernovaPlanetRenderer();
@@ -546,14 +591,29 @@ public class ClientProxy extends CommonProxy {
 
     @Override
     public void registerScaledItemRenderer(Item item, String equippedTextureName, float scale) {
+        if ("meteor".equals(equippedTextureName) || "meteor_equipped".equals(equippedTextureName)) {
+            net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+                item, new com.greyhat.dark_grey.client.render.MantleHammerRenderer(equippedTextureName));
+            return;
+        }
         net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
             item,
             new com.greyhat.dark_grey.client.render.RPGItemRenderer(equippedTextureName, scale));
     }
 
     public void registerBowRenderer(Item item) {
+        if (item instanceof com.greyhat.dark_grey.item.ItemRPGBow &&
+            "emberwake_bow".equals(((com.greyhat.dark_grey.item.ItemRPGBow)item).getRpgItemId())) {
+            net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(item,
+                new com.greyhat.dark_grey.client.render.RenderEmberwake());
+            return;
+        }
         net.minecraftforge.client.MinecraftForgeClient
             .registerItemRenderer(item, new com.greyhat.dark_grey.client.render.RenderRPGBow());
+    }
+
+    public void ignisReleased(int caster,int age) {
+        com.greyhat.dark_grey.client.render.DepthHud.detached(caster,age);
     }
 
     public void registerScytheRenderer(Item item, String equippedTextureName) {

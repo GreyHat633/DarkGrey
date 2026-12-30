@@ -1,6 +1,8 @@
 package com.greyhat.dark_grey.entity;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityThrowable;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.DamageSource;
@@ -17,6 +19,10 @@ public class EntityStarBullet extends EntityThrowable {
     private float customDamage;
     private boolean isHeavyStrike;
     private EntityLivingBase homingTarget;
+    private static final double SEARCH_RADIUS = 12;
+    private static final int SEARCH_INTERVAL = 5;
+    private int nextSearch;
+    private boolean redirected;
 
     public EntityStarBullet(World world) {
         super(world);
@@ -87,31 +93,73 @@ public class EntityStarBullet extends EntityThrowable {
         motionZ = vz*scale;
     }
 
+    // 转火沿用地震波的敌我和 NPC 阵营规则。只对更近的候选做视线检测。
+    private EntityLivingBase findEnemy(EntityPlayer owner) {
+        EntityLivingBase best = null;
+        double limit = SEARCH_RADIUS * SEARCH_RADIUS;
+        for (Object obj : worldObj.getEntitiesWithinAABB(EntityLivingBase.class,
+            boundingBox.expand(SEARCH_RADIUS, SEARCH_RADIUS, SEARCH_RADIUS))) {
+            EntityLivingBase candidate = (EntityLivingBase) obj;
+            double dx = candidate.posX - posX, dz = candidate.posZ - posZ;
+            double cy = candidate.boundingBox.minY + candidate.height * .5;
+            double dy = cy - posY;
+            double d2 = dx*dx + dy*dy + dz*dz;
+            if (d2 > limit || !candidate.canBeCollidedWith() || !EntityMantleWave.enemy(owner, candidate)) continue;
+            if (worldObj.func_147447_a(Vec3.createVectorHelper(posX, posY, posZ),
+                Vec3.createVectorHelper(candidate.posX, cy, candidate.posZ), false, true, false) != null) continue;
+            limit = d2;
+            best = candidate;
+        }
+        return best;
+    }
+
+    private void track(EntityPlayer owner) {
+        if (homingTarget != null && homingTarget.worldObj == worldObj && homingTarget.isEntityAlive()
+            && (redirected ? EntityMantleWave.enemy(owner, homingTarget)
+                : CombatTargeting.canDamage(owner, homingTarget, false))) return;
+        // 原目标失效当帧立刻转火，之后每 5 tick 搜索一次，不延长整枚星弹的寿命。
+        if (homingTarget == null && ticksExisted < nextSearch) return;
+        redirected = true;
+        nextSearch = ticksExisted + SEARCH_INTERVAL;
+        homingTarget = findEnemy(owner);
+        dataWatcher.updateObject(21, Integer.valueOf(homingTarget == null ? -1 : homingTarget.getEntityId()));
+    }
+
     @Override
     public void onUpdate() {
-        if (worldObj.isRemote && homingTarget == null) {
-            net.minecraft.entity.Entity target = worldObj.getEntityByID(dataWatcher.getWatchableObjectInt(21));
-            if (target instanceof EntityLivingBase) homingTarget = (EntityLivingBase)target;
-        }
-        if (ticksExisted >= 100 || (!worldObj.isRemote && homingTarget == null)) {
+        if (ticksExisted >= SupernovaOrbit.LIFETIME) {
             setDead();
             return;
         }
-        if (homingTarget != null) {
-            if (!homingTarget.isEntityAlive() || homingTarget.worldObj != worldObj
-                || (!worldObj.isRemote && !CombatTargeting.canDamage(getThrower(), homingTarget, false))) {
-                if (!worldObj.isRemote) {
-                    setDead();
-                    return;
-                }
-            } else {
-                steer(ticksExisted == 0);
+        if (worldObj.isRemote) {
+            // 每次切换目标都读取原有的同步槽。客户端不自行搜敌。
+            int id = dataWatcher.getWatchableObjectInt(21);
+            if (id < 0) homingTarget = null;
+            else if (homingTarget == null || homingTarget.getEntityId() != id) {
+                Entity target = worldObj.getEntityByID(id);
+                homingTarget = target instanceof EntityLivingBase ? (EntityLivingBase) target : null;
+            }
+        } else {
+            EntityLivingBase owner = getThrower();
+            if (!(owner instanceof EntityPlayer) || !owner.isEntityAlive() || owner.worldObj != worldObj) {
+                setDead();
+                return;
+            }
+            track((EntityPlayer) owner);
+        }
+        if (homingTarget != null && homingTarget.isEntityAlive() && homingTarget.worldObj == worldObj) {
+            steer(ticksExisted == 0);
+        } else {
+            // 暂时没有目标时抵消原版投掷物的空气阻力，沿最后的方向直飞。
+            double speed = Math.sqrt(motionX*motionX + motionY*motionY + motionZ*motionZ);
+            if (speed > .00001) {
+                double scale = SupernovaOrbit.SPEED / speed;
+                motionX *= scale;
+                motionY *= scale;
+                motionZ *= scale;
             }
         }
         super.onUpdate();
-        if (worldObj.isRemote && (ticksExisted & 1) == 0) {
-            worldObj.spawnParticle("fireworksSpark", posX, posY, posZ, -.03*motionX, -.03*motionY, -.03*motionZ);
-        }
     }
 
     @Override
@@ -124,6 +172,9 @@ public class EntityStarBullet extends EntityThrowable {
         if (!this.worldObj.isRemote) {
             if (mop.entityHit != null) {
                 EntityLivingBase shooter = this.getThrower();
+                if (mop.entityHit == shooter || !mop.entityHit.isEntityAlive()) return;
+                if (redirected && mop.entityHit instanceof EntityLivingBase && (!(shooter instanceof EntityPlayer)
+                    || !EntityMantleWave.enemy((EntityPlayer) shooter, (EntityLivingBase) mop.entityHit))) return;
                 if (mop.entityHit instanceof EntityLivingBase && shooter != null
                     && CombatTargeting.canDamage(shooter, (EntityLivingBase) mop.entityHit, false)) {
                     EntityLivingBase target = (EntityLivingBase) mop.entityHit;

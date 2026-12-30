@@ -14,6 +14,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.greyhat.dark_grey.client.render.PolarityUIRenderer;
 import com.greyhat.dark_grey.mark.MarkRegistry;
 import com.greyhat.dark_grey.mark.api.IMarkType;
 import com.greyhat.dark_grey.mark.api.MarkVisualData;
@@ -41,6 +42,7 @@ public class MarkSelfHudRenderer {
 
         List<ClientMarkInstance> list = new ArrayList<>();
         for (ClientMarkInstance instance : marks.getAll()) {
+            if (PolarityUIRenderer.markMode(instance.markId) != 0) continue; // dedicated polarity HUD
             IMarkType type = MarkRegistry.get(instance.markId);
             if (type != null && type.getVisualData() != null && type.getVisualData().showOnSelfHud) {
                 list.add(instance);

@@ -66,9 +66,42 @@ public class RenderUndergroundSunOrb extends Render {
             sprite(half * (1.16 + 0.04 * pulse), 0xFFAD46, (int) (66 + 16 * pulse));
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             sprite(half, 0xFFFFFF, 255);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            double age=entity.ticksExisted+partialTicks;
+            boolean flying=orb.getOrbState()==EntityUndergroundSunOrb.STATE_FLYING;
+            AstralFx.begin();
+            eye(half,age,flying,renderX*renderX+renderY*renderY+renderZ*renderZ<32*32);
+            Tessellator.instance.draw();
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();
+        }
+    }
+
+    // 保留旧金箔底图。仅覆盖虹膜内部，瞳孔会随飞行收紧。
+    static void eye(double r,double t,boolean flying,boolean near) {
+        Tessellator m=Tessellator.instance;
+        double unit=r/64, pupil=flying?3.2:5.0+1.6*Math.sin(t*.15);
+        for(int y=-9;y<=9;y++) {
+            int w=(int)Math.sqrt(90-y*y);
+            int color=Math.abs(y)>7?0x47335e:y<0?0x9e7ab0:0x574373;
+            BlockFx.column(m,-unit,(y+1)*unit,0,(w+.5)*unit,.0002,(y+2)*unit,color,1,false);
+            if(Math.abs(y)<=pupil) {
+                double b=Math.floor(Math.sqrt(pupil*pupil-y*y))+.5;
+                BlockFx.column(m,-unit,(y+1)*unit,-.001,b*unit,.0002,(y+2)*unit,0x130d21,1,false);
+            }
+        }
+        BlockFx.column(m,-3*unit,3*unit,-.002,1.45*unit,.0002,5.8*unit,0xfffbf8,.96,false);
+        if(!near) return;
+        for(int i=0;i<16;i++) {
+            double a=i*Math.PI/8-.03,f=.5+.5*Math.sin(i*2.37+t*.22);
+            for(int k=0;k<5;k++) {
+                double d=(.83+k*.054+.045*f)*r;
+                double q=a+Math.sin(k*1.35-t*.28+i)*.052;
+                double x=Math.rint(Math.cos(q)*d/unit)*unit,y=Math.rint(Math.sin(q)*d/unit)*unit;
+                double b=(2.4-.31*k)*unit;
+                BlockFx.column(m,x,y-b,0,b,.0002,y+b,k<2?0xf69a18:0xffdf70,(1-k*.155)*(.43+f*.47),false);
+            }
         }
     }
 

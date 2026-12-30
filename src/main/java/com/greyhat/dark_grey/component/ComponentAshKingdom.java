@@ -26,7 +26,7 @@ public final class ComponentAshKingdom implements IRPGComponent, IOnLeftClick, I
     public int chargeTicks = 100;
     public float chargedLength = 15, chargedWidth = 9, chargedRange = 30, chargedMultiplier = 12.5F;
     public int resistanceLevels = 3, resistanceTicks = 200, guardTicks = 10, guardCooldownTicks = 160;
-    public int comboHits = 15, comboGapTicks = 40, riftWindowTicks = 80, dashCooldownTicks = 8, swingTicks = 6;
+    public int comboHits = 15, comboGapTicks = 40, riftWindowTicks = 80, dashCooldownTicks = 6, swingTicks = 6;
     public float dashRange = 8, dashMultiplier = 2.35F, burstMultiplier = 20;
 
     @Override
@@ -60,7 +60,7 @@ public final class ComponentAshKingdom implements IRPGComponent, IOnLeftClick, I
         riftWindowTicks = Math.round(value(json, "riftWindowTicks", 80, 1, 400));
         dashRange = value(json, "dashRange", 8, 1, 24);
         dashMultiplier = value(json, "dashMultiplier", 2.35F, 0, 100);
-        dashCooldownTicks = Math.round(value(json, "dashCooldownTicks", 8, 4, 100));
+        dashCooldownTicks = Math.round(value(json, "dashCooldownTicks", 6, 4, 100));
         swingTicks = Math.round(value(json, "swingTicks", 6, 1, 40));
         burstMultiplier = value(json, "burstMultiplier", 20, 0, 100);
     }

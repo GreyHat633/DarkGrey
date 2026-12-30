@@ -24,7 +24,7 @@ import com.greyhat.dark_grey.event.SolarDashTracker;
 public class ComponentSolarFlare implements IRPGComponent, IOnWeaponUsingTick, IOnPlayerStoppedUsing, IOnRightClick,
     IHasTooltip, IScorchDetonateBonus {
 
-    private static final double CONTACT_OVERLAP = 0.002D;
+    static final int ARM_TICKS = 40;
 
     private float scorchDetonateBonus = 1.0f;
 
@@ -67,7 +67,7 @@ public class ComponentSolarFlare implements IRPGComponent, IOnWeaponUsingTick, I
         int dashTick = weaponStack.getItem()
             .getMaxItemUseDuration(weaponStack) - count;
 
-        player.stepHeight = 1.0F;
+        SolarDashTracker.beginStep(player);
         player.moveForward = 0.0F;
         player.moveStrafing = 0.0F;
 
@@ -81,129 +81,98 @@ public class ComponentSolarFlare implements IRPGComponent, IOnWeaponUsingTick, I
         player.motionX = look.xCoord * chargeSpeed;
         player.motionZ = look.zCoord * chargeSpeed;
 
-        // Calculate the actual horizontal velocity applied to the player.
-        // This accounts for the player's pitch (looking down = low horizontal speed).
-        double actualHorizontalSpeed = Math.sqrt(player.motionX * player.motionX + player.motionZ * player.motionZ);
-        double speedThreshold = 0.6;
-
-        World world = player.worldObj;
-
-        // Spawn particles if speed threshold is met
-        if (world.isRemote && actualHorizontalSpeed >= speedThreshold) {
-            for (int i = 0; i < 6; i++) {
-                // Offset particles FORWARD so they don't just trail behind due to player's high speed.
-                // This makes them wrap around the player's vision in 1st person!
-                double forwardOffset = world.rand.nextDouble() * 1.5; // [0.0, 1.5] blocks ahead
-                double px = player.posX + (look.xCoord * forwardOffset) + (world.rand.nextDouble() - 0.5) * 1.5;
-                // True waist/chest level in bounding box coordinates: 0.8 to 1.3
-                double py = player.boundingBox.minY + 0.8 + (world.rand.nextDouble() * 0.5);
-                double pz = player.posZ + (look.zCoord * forwardOffset) + (world.rand.nextDouble() - 0.5) * 1.5;
-                com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "flame", px, py, pz, 0.0, 0.05, 0.0);
-                if (world.rand.nextInt(3) == 0) {
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(world, "lava", px, py, pz, 0.0, 0.0, 0.0);
-                }
-            }
+        // 满两秒后按时间判定。低头、贴身减速不再使已启动的冲锋失效。
+        if(dashTick<ARM_TICKS) return;
+        World world=player.worldObj;
+        EntityLivingBase target=contact(world,player,look);
+        if(target!=null) {
+            if(!world.isRemote) impact(world,player,look,target);
+            return;
         }
-
-        // Only actual body contact may trigger the impact. A wider swept box is used
-        // only to clamp this tick's travel so high dash speed cannot tunnel through
-        // the target; it must never fire damage, recoil or sounds by itself.
-        if (actualHorizontalSpeed >= speedThreshold && !SolarDashTracker.hasHit(player)) {
-            AxisAlignedBB contactBox = player.boundingBox.expand(1.0E-4, 0.01, 1.0E-4);
-            EntityLivingBase target = findNearestDashTarget(world, player, contactBox, look);
-
-            if (target != null) {
-                if (world.isRemote) {
-                    // The previous implementation cleared horizontal velocity
-                    // here until the server packet arrived. On a real network
-                    // that created a visible pause between touching the target
-                    // and the impact. Keep the dash visually continuous, while
-                    // still leaving recoil, sounds and damage server-authoritative
-                    // so protected targets cannot produce a client-only fake hit.
-                    return;
-                }
-
-                // Capture exact movement direction BEFORE recoil
-                Vec3 dashDir = Vec3.createVectorHelper(player.motionX, player.motionY, player.motionZ)
-                    .normalize();
-
-                // Get raw damage
-                float rawDamage = 150.0F;
-
-                // Deal 600% damage
-                float totalDamage = rawDamage * 6.0F;
-                DamageSource source = DamageSource.causePlayerDamage(player)
-                    .setMagicDamage();
-                if (!target.attackEntityFrom(source, totalDamage)) {
-                    // A protection rule or invulnerability rejected the hit.
-                    // Keep moving and do not fabricate recoil, sounds or marks.
-                    return;
-                }
-                com.greyhat.dark_grey.mark.api.IMarkType type = com.greyhat.dark_grey.mark.MarkRegistry
-                    .get(com.greyhat.dark_grey.mark.type.ScorchMarkType.ID);
-                if (type instanceof com.greyhat.dark_grey.mark.type.ScorchMarkType) {
-                    ((com.greyhat.dark_grey.mark.type.ScorchMarkType) type)
-                        .detonate(target, player, 1.0f + getScorchDetonateBonus());
-                }
-
-                SolarDashTracker.markHit(player);
-
-                // Recoil (bounce back)
-                player.motionX = -look.xCoord * 0.8;
-                player.motionY = 0.4;
-                player.motionZ = -look.zCoord * 0.8;
-                player.stepHeight = 0.5F;
-                player.velocityChanged = true;
-
-                // Broadcast from the stationary impact target. Binding the sound to
-                // the recoiling player made the source jump away before clients
-                // received it, which could make a valid entity hit sound silent.
-                world.playSoundAtEntity(target, "random.explode", 1.2F, 0.9F);
-                world.playSoundAtEntity(target, "mob.wither.shoot", 1.0F, 0.5F);
-
-                if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
-                    com.greyhat.dark_grey.DarkGrey.NETWORK.sendTo(
-                        new com.greyhat.dark_grey.network.SolarFlareImpactMessage(
-                            player.motionX,
-                            player.motionY,
-                            player.motionZ),
-                        (net.minecraft.entity.player.EntityPlayerMP) player);
-                }
-
-                // Knockback target
-                target.addVelocity(look.xCoord * 1.5, 0.5, look.zCoord * 1.5);
-
-                // Spawn Phantom Strike on server to actually deal damage
-                EntityPhantomStrike phantom = new EntityPhantomStrike(world, player, totalDamage, dashDir);
-                // The collision target already received the immediate 600% impact above.
-                // Keep the phantom's piercing damage for enemies behind it without double-hitting this target.
-                phantom.excludeInitialTarget(target);
-                world.spawnEntityInWorld(phantom);
-                return;
-            }
-
-            AxisAlignedBB sweptBox = player.boundingBox.addCoord(player.motionX, 0.0, player.motionZ)
-                .expand(0.05, 0.10, 0.05);
-            clampTravelToNearestContact(world, player, sweptBox);
-        }
-
         // isCollidedHorizontally can remain true from a previous movement packet,
         // or be set by a side/step collision. Require a short dash grace period and
         // confirm that the player's body box is actually blocked in the current
         // forward direction before consuming the skill and playing rebound effects.
-        if (dashTick >= 3 && player.isCollidedHorizontally
-            && actualHorizontalSpeed >= speedThreshold
+        if (player.isCollidedHorizontally
             && hasUnsteppableForwardObstacle(world, player, look)) {
-            player.stepHeight = 0.5F;
             SolarDashTracker.markHit(player);
 
             player.motionX = -look.xCoord * 0.8;
             player.motionY = 0.4;
             player.motionZ = -look.zCoord * 0.8;
 
+            if (!world.isRemote) {
+                player.velocityChanged=true;
+                com.greyhat.dark_grey.network.WeaponBurstMessage.impact(world,
+                    com.greyhat.dark_grey.network.WeaponBurstMessage.FLARE,player.posX+look.xCoord*.36,
+                    player.boundingBox.minY+.91,player.posZ+look.zCoord*.36,.88);
+            }
             player.playSound("random.anvil_land", 1.0F, 0.8F);
             player.playSound("mob.wither.shoot", 1.0F, 0.5F);
         }
+    }
+
+    private void impact(World world,EntityPlayer player,Vec3 look,EntityLivingBase target) {
+        // Capture exact movement direction BEFORE recoil
+        Vec3 dashDir = Vec3.createVectorHelper(player.motionX, player.motionY, player.motionZ)
+            .normalize();
+
+        if(dashDir.lengthVector()<.001) dashDir=look;
+
+        // Get raw damage
+        float rawDamage = 150.0F;
+
+        // Deal 600% damage
+        float totalDamage = rawDamage * 6.0F;
+        DamageSource source = DamageSource.causePlayerDamage(player)
+            .setMagicDamage();
+        if (!com.greyhat.dark_grey.api.RPGDamageSources.dealIndependentProjectileDamage(target, source, totalDamage)) {
+            // A protection rule or invulnerability rejected the hit.
+            // Keep moving and do not fabricate recoil, sounds or marks.
+            return;
+        }
+        com.greyhat.dark_grey.mark.api.IMarkType type = com.greyhat.dark_grey.mark.MarkRegistry
+            .get(com.greyhat.dark_grey.mark.type.ScorchMarkType.ID);
+        if (type instanceof com.greyhat.dark_grey.mark.type.ScorchMarkType) {
+            ((com.greyhat.dark_grey.mark.type.ScorchMarkType) type)
+                .detonate(target, player, 1.0f + getScorchDetonateBonus());
+        }
+
+        SolarDashTracker.markHit(player);
+
+        // Recoil (bounce back)
+        player.motionX = -look.xCoord * 0.8;
+        player.motionY = 0.4;
+        player.motionZ = -look.zCoord * 0.8;
+        player.velocityChanged = true;
+
+        // Broadcast from the stationary impact target. Binding the sound to
+        // the recoiling player made the source jump away before clients
+        // received it, which could make a valid entity hit sound silent.
+        com.greyhat.dark_grey.network.WeaponBurstMessage.impact(world,
+            com.greyhat.dark_grey.network.WeaponBurstMessage.FLARE,target.posX,
+            target.boundingBox.minY+target.height*.53,target.posZ,1.48);
+        world.playSoundAtEntity(target, "random.explode", 1.2F, 0.9F);
+        world.playSoundAtEntity(target, "mob.wither.shoot", 1.0F, 0.5F);
+
+        if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
+            com.greyhat.dark_grey.DarkGrey.NETWORK.sendTo(
+                new com.greyhat.dark_grey.network.SolarFlareImpactMessage(
+                    player.motionX,
+                    player.motionY,
+                    player.motionZ),
+                (net.minecraft.entity.player.EntityPlayerMP) player);
+        }
+
+        // Knockback target
+        target.addVelocity(look.xCoord * 1.5, 0.5, look.zCoord * 1.5);
+
+        // Spawn Phantom Strike on server to actually deal damage
+        EntityPhantomStrike phantom = new EntityPhantomStrike(world, player, totalDamage, dashDir);
+        // The collision target already received the immediate 600% impact above.
+        // Keep the phantom's piercing damage for enemies behind it without double-hitting this target.
+        phantom.excludeInitialTarget(target);
+        world.spawnEntityInWorld(phantom);
     }
 
     private boolean hasUnsteppableForwardObstacle(World world, EntityPlayer player, Vec3 look) {
@@ -238,95 +207,59 @@ public class ComponentSolarFlare implements IRPGComponent, IOnWeaponUsingTick, I
             .isEmpty();
     }
 
-    private EntityLivingBase findNearestDashTarget(World world, EntityPlayer player, AxisAlignedBB searchBox,
-        Vec3 look) {
-        double horizontalLength = Math.sqrt(look.xCoord * look.xCoord + look.zCoord * look.zCoord);
-        if (horizontalLength < 1.0E-4) {
-            return null;
+    // 以玩家半径扩张敌方碰撞箱，取已经行进的线段最早接触点。
+    // 第一帧只有当前身体，没有预判距离。超过正常位移的瞬移不连线。
+    private EntityLivingBase contact(World world,EntityPlayer player,Vec3 look) {
+        AxisAlignedBB b=player.boundingBox;
+        double hx=(b.maxX-b.minX)*.5, hy=(b.maxY-b.minY)*.5, hz=(b.maxZ-b.minZ)*.5;
+        Vec3 end=Vec3.createVectorHelper(b.minX+hx,b.minY+hy,b.minZ+hz);
+        Vec3 start=SolarDashTracker.sample(player,end);
+        if(start==null || start.squareDistanceTo(end)>36) start=end;
+        AxisAlignedBB swept=b.addCoord(start.xCoord-end.xCoord,start.yCoord-end.yCoord,start.zCoord-end.zCoord)
+            .expand(.041,.021,.041);
+        double best=Double.POSITIVE_INFINITY;
+        EntityLivingBase nearest=null;
+        for(Object obj:world.getEntitiesWithinAABBExcludingEntity(player,swept)) {
+            if(!(obj instanceof EntityLivingBase)) continue;
+            EntityLivingBase mob=(EntityLivingBase)obj;
+            if(!mob.isEntityAlive() || !com.greyhat.dark_grey.api.CombatTargeting.canDamage(player,mob,false)) continue;
+            double d=firstContact(start,end,look,mob.boundingBox,hx,hy,hz);
+            if(d<best && player.canEntityBeSeen(mob)) {
+                best=d;
+                nearest=mob;
+            }
         }
-        double directionX = look.xCoord / horizontalLength;
-        double directionZ = look.zCoord / horizontalLength;
-
-        @SuppressWarnings("unchecked")
-        List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(player, searchBox);
-        EntityLivingBase nearestTarget = null;
-        double nearestProjection = Double.MAX_VALUE;
-        for (Entity entity : entities) {
-            if (!(entity instanceof EntityLivingBase) || !player.canEntityBeSeen(entity)) {
-                continue;
-            }
-            EntityLivingBase candidate = (EntityLivingBase) entity;
-            if (!com.greyhat.dark_grey.api.CombatTargeting.canDamage(player, candidate, false)) {
-                continue;
-            }
-
-            double targetCenterX = (candidate.boundingBox.minX + candidate.boundingBox.maxX) * 0.5;
-            double targetCenterZ = (candidate.boundingBox.minZ + candidate.boundingBox.maxZ) * 0.5;
-            double projection = (targetCenterX - player.posX) * directionX + (targetCenterZ - player.posZ) * directionZ;
-            if (projection < -0.10 || projection >= nearestProjection) {
-                continue;
-            }
-            nearestTarget = candidate;
-            nearestProjection = projection;
-        }
-        return nearestTarget;
+        return nearest;
     }
 
-    private void clampTravelToNearestContact(World world, EntityPlayer player, AxisAlignedBB searchBox) {
-        double horizontalSpeed = Math.sqrt(player.motionX * player.motionX + player.motionZ * player.motionZ);
-        if (horizontalSpeed < 1.0E-4) {
-            return;
+    static double firstContact(Vec3 start,Vec3 end,Vec3 look,AxisAlignedBB target,double hx,double hy,double hz) {
+        AxisAlignedBB expanded=target.expand(hx+.04,hy+.02,hz+.04);
+        if(expanded.isVecInside(start)) {
+            double dx=(target.maxX+target.minX)*.5-start.xCoord;
+            double dz=(target.maxZ+target.minZ)*.5-start.zCoord;
+            double heading=Math.hypot(look.xCoord,look.zCoord);
+            if(heading<.001 || dx*look.xCoord+dz*look.zCoord>=-.10*heading) return 0;
+            return Double.POSITIVE_INFINITY;
         }
-
-        double playerCenterX = (player.boundingBox.minX + player.boundingBox.maxX) * 0.5;
-        double playerCenterY = (player.boundingBox.minY + player.boundingBox.maxY) * 0.5;
-        double playerCenterZ = (player.boundingBox.minZ + player.boundingBox.maxZ) * 0.5;
-        double playerHalfX = (player.boundingBox.maxX - player.boundingBox.minX) * 0.5;
-        double playerHalfY = (player.boundingBox.maxY - player.boundingBox.minY) * 0.5;
-        double playerHalfZ = (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.5;
-        Vec3 start = Vec3.createVectorHelper(playerCenterX, playerCenterY, playerCenterZ);
-        Vec3 end = Vec3
-            .createVectorHelper(playerCenterX + player.motionX, playerCenterY, playerCenterZ + player.motionZ);
-
-        @SuppressWarnings("unchecked")
-        List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(player, searchBox);
-        double nearestTravel = horizontalSpeed;
-        for (Entity entity : entities) {
-            if (!(entity instanceof EntityLivingBase) || !player.canEntityBeSeen(entity)) {
-                continue;
-            }
-            EntityLivingBase candidate = (EntityLivingBase) entity;
-            if (!com.greyhat.dark_grey.api.CombatTargeting.canDamage(player, candidate, false)) {
-                continue;
-            }
-
-            AxisAlignedBB expandedTarget = candidate.boundingBox.expand(playerHalfX, playerHalfY, playerHalfZ);
-            net.minecraft.util.MovingObjectPosition intercept = expandedTarget.calculateIntercept(start, end);
-            if (intercept == null || intercept.hitVec == null) {
-                continue;
-            }
-            double travel = start.distanceTo(intercept.hitVec);
-            if (travel >= 0.0 && travel < nearestTravel) {
-                nearestTravel = travel;
-            }
-        }
-
-        if (nearestTravel < horizontalSpeed) {
-            // Move a couple of millimetres into the contact plane. The next
-            // tick then observes a real AABB overlap instead of faking a hit
-            // from the wider swept search box.
-            double scale = Math.min(1.0D, (nearestTravel + CONTACT_OVERLAP) / horizontalSpeed);
-            player.motionX *= scale;
-            player.motionZ *= scale;
-        }
+        net.minecraft.util.MovingObjectPosition hit=expanded.calculateIntercept(start,end);
+        if(hit!=null && hit.hitVec!=null) return start.squareDistanceTo(hit.hitVec);
+        return expanded.isVecInside(end)?start.squareDistanceTo(end):Double.POSITIVE_INFINITY;
     }
 
     @Override
     public void onPlayerStoppedUsing(ItemStack stack, World world, EntityPlayer player, int timeLeft) {
-        player.stepHeight = 0.5F;
-        SolarDashTracker.clear(player);
+        try {
+            // 松手包可能先于下一次使用回调，补查最后一次真实移动。
+            if(!world.isRemote && player.isEntityAlive() && !SolarDashTracker.hasHit(player)
+                && stack.getItem().getMaxItemUseDuration(stack)-timeLeft>=ARM_TICKS) {
+                Vec3 look=player.getLookVec();
+                EntityLivingBase target=contact(world,player,look);
+                if(target!=null) impact(world,player,look,target);
+            }
+        } finally {
+            SolarDashTracker.clear(player);
+        }
     }
-
     @Override
     public float getScorchDetonateBonus() {
         return scorchDetonateBonus;

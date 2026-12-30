@@ -70,9 +70,13 @@ public class DarkGrey {
     public static final String VERSION = Tags.VERSION;
     @Mod.Instance("dark_grey")
     public static DarkGrey instance;
+    private com.greyhat.dark_grey.journal.CollectionLedger ledger;
     public static Item tabIcon;
     public static Item arrowOfLight;
     public static CreativeTabs creativeTab;
+    public static CreativeTabs foodTab;
+    public static CreativeTabs armorTab;
+    public static CreativeTabs plantTab;
     public static final Logger LOG;
     public static final SimpleNetworkWrapper NETWORK = NetworkRegistry.INSTANCE.newSimpleChannel("darkgrey");
     @SidedProxy(
@@ -82,15 +86,39 @@ public class DarkGrey {
 
     @Mod.EventHandler
     public void preInit(final FMLPreInitializationEvent event) {
+        ledger=new com.greyhat.dark_grey.journal.CollectionLedger(event.getModConfigurationDirectory());
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus().register(ledger);
+        NETWORK.registerMessage(com.greyhat.dark_grey.network.JournalSync.Handler.class,
+            com.greyhat.dark_grey.network.JournalSync.Request.class,30,cpw.mods.fml.relauncher.Side.SERVER);
+        NETWORK.registerMessage(com.greyhat.dark_grey.network.JournalSync.Reply.class,
+            com.greyhat.dark_grey.network.JournalSync.class,31,cpw.mods.fml.relauncher.Side.CLIENT);
         DarkGrey.proxy.preInit(event);
         DarkGrey.proxy.registerNetworkHandlers();
+        NETWORK.registerMessage(com.greyhat.dark_grey.network.GunInput.Handler.class,com.greyhat.dark_grey.network.GunInput.class,28,cpw.mods.fml.relauncher.Side.SERVER);
+        NetworkRegistry.INSTANCE.registerGuiHandler(instance,new com.greyhat.dark_grey.item.SightSlot.Handler());
+        NETWORK.registerMessage(com.greyhat.dark_grey.network.PublicHarvest.Handler.class,
+            com.greyhat.dark_grey.network.PublicHarvest.class,29,cpw.mods.fml.relauncher.Side.SERVER);
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus().register(new com.greyhat.dark_grey.network.PublicHarvest.Handler());
+        com.greyhat.dark_grey.block.BloomClock.Events plants=new com.greyhat.dark_grey.block.BloomClock.Events();
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(plants);
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus().register(plants);
+        com.greyhat.dark_grey.combat.GunGear gear=new com.greyhat.dark_grey.combat.GunGear();
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus().register(gear);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(gear);
         com.greyhat.dark_grey.combat.AutomaticFireManager.register();
         RPGItemDataManager.getInstance()
             .initialize(event.getModConfigurationDirectory());
         GameRegistry.registerItem(DarkGrey.tabIcon = new ItemTabIcon(), "tab_icon");
         DarkGrey.creativeTab = new DarkGreyTab("DarkGrey");
+        DarkGrey.foodTab = new DarkGreyTab("dark_grey.food", "tide_berry");
+        DarkGrey.armorTab = new DarkGreyTab.ArmorSets();
+        DarkGrey.plantTab = new DarkGreyTab.Plants();
+        GameRegistry.registerItem(new com.greyhat.dark_grey.item.ItemBloodBanner(), "blood_banner");
+        ComponentRegistry.register("裂解烧瓶", com.greyhat.dark_grey.component.ComponentFission::new);
+        ComponentRegistry.register("滞火弓", com.greyhat.dark_grey.component.ComponentEmberwake::new);
         ComponentRegistry.register("永罚", com.greyhat.dark_grey.component.ComponentEternalPunishment::new);
         ComponentRegistry.register("灰与黑之国", com.greyhat.dark_grey.component.ComponentAshKingdom::new);
+        ComponentRegistry.register("霜弦", com.greyhat.dark_grey.component.ComponentFrostChord::new);
         ComponentRegistry.register("核子殉道者", com.greyhat.dark_grey.component.ComponentNuclearMartyr::new);
         ComponentRegistry.register("氦闪", com.greyhat.dark_grey.component.ComponentHeliumFlash::new);
         ComponentRegistry.register("地幔崩坏", com.greyhat.dark_grey.component.ComponentMantleCollapse::new);
@@ -158,6 +186,11 @@ public class DarkGrey {
         ComponentRegistry.register(
             "焰金瓶",
             (Supplier<IRPGComponent>) com.greyhat.dark_grey.component.ComponentFlamegoldFlask::new);
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ChaosMark(false));
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ChaosMark(true));
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.DepthMark("decompression",0xff65e1ff));
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.DepthMark("pressure_seal",0xffee567a));
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.DepthMark("tide_rend",0xff83adff));
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.ScorchMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.PoisonMarkType());
         com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.FractureMarkType());
@@ -168,7 +201,19 @@ public class DarkGrey {
         com.greyhat.dark_grey.mark.MarkRegistry
             .register(new com.greyhat.dark_grey.mark.type.NegativePolarityMarkType());
         DarkGrey.LOG.info("======== DarkGrey Mod: RPG 组件和印记已注册 ========");
+        com.greyhat.dark_grey.mark.MarkRegistry.register(new com.greyhat.dark_grey.mark.type.DepthMark("tide_shelter",0xff42e7ec));
+        com.greyhat.dark_grey.mark.type.MealWard.register();
         RPGItemLoader.loadItemsFromData();
+        GameRegistry.registerBlock(new com.greyhat.dark_grey.block.BlockTideBloom(),
+            com.greyhat.dark_grey.block.BlockTideBloom.PlantItem.class,com.greyhat.dark_grey.block.BlockTideBloom.ID);
+        com.greyhat.dark_grey.item.ItemTideMeal.register();
+        com.greyhat.dark_grey.item.ReefFoods.register();
+        GameRegistry.registerItem(new com.greyhat.dark_grey.item.ItemGreyJournal(),
+            com.greyhat.dark_grey.item.ItemGreyJournal.ID);
+        com.greyhat.dark_grey.item.ReefFoods.registerWild();
+        com.greyhat.dark_grey.brew.Cellar.register();
+        GameRegistry.registerItem(new com.greyhat.dark_grey.item.ItemGreyJournal(true),
+            com.greyhat.dark_grey.item.ItemGreyJournal.COLLECTION);
         DarkGrey.LOG.info("======== DarkGrey Mod: RPG 物品已加载 ========");
         EntityRegistry
             .registerModEntity((Class) EntityVampire.class, "vampire", 0, (Object) DarkGrey.instance, 64, 3, true);
@@ -273,7 +318,7 @@ public class DarkGrey {
             "bone_marrow_projectile",
             13,
             (Object) DarkGrey.instance,
-            64,
+            144,
             10,
             true);
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
@@ -305,7 +350,7 @@ public class DarkGrey {
             "sunflame_bullet",
             18,
             (Object) DarkGrey.instance,
-            64,
+            144,
             10,
             true);
         cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
@@ -351,7 +396,7 @@ public class DarkGrey {
             "wolfsbane_bullet",
             16,
             (Object) DarkGrey.instance,
-            64,
+            144,
             10,
             true);
         EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityPenanceThorns.class,
@@ -364,6 +409,20 @@ public class DarkGrey {
             "helium_flash", 22, DarkGrey.instance, 96, 20, false);
         EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityMantleWave.class,
             "mantle_wave", 23, DarkGrey.instance, 64, 20, false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityEmberArrow.class,"ember_arrow",28,instance,80,10,true);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityRelicWave.class,"relic_wave",29,instance,144,1,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityAbyssPage.class,"abyss_page",30,instance,144,1,true);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityCastAnchor.class,"cast_anchor",31,instance,80,1,true);
+        com.greyhat.dark_grey.combat.RelicCombat relics=new com.greyhat.dark_grey.combat.RelicCombat();
+        MinecraftForge.EVENT_BUS.register(relics);
+        cpw.mods.fml.common.FMLCommonHandler.instance().bus().register(relics);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityIgnisField.class,"ignis_field",32,instance,128,20,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityFissionFlask.class,"fission_flask",33,instance,64,4,true);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityDepthBeam.class,"depth_beam",34,instance,144,4,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntitySwampGrenade.class,"swamp_grenade",35,instance,64,2,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityCorrosiveRain.class,"corrosive_rain",36,instance,80,5,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityTideBubble.class,"tide_bubble",37,instance,40,5,false);
+        EntityRegistry.registerModEntity(com.greyhat.dark_grey.entity.EntityDefilementSeal.class,"defilement_seal",38,instance,48,4,true);
         DarkGrey.proxy.registerRenderers();
         DarkGrey.proxy.init(event);
         DarkGrey.LOG.info("======== DarkGrey Mod: Init 阶段完成 ========");
@@ -429,11 +488,13 @@ public class DarkGrey {
         com.greyhat.dark_grey.combat.CycleRain.register();
         com.greyhat.dark_grey.entity.EntityMantleWave.register();
         com.greyhat.dark_grey.combat.KingdomCombat.register();
+        com.greyhat.dark_grey.combat.FrostCombat.register();
         com.greyhat.dark_grey.combat.MartyrCast.register();
         cpw.mods.fml.common.FMLCommonHandler.instance().bus()
             .register(new com.greyhat.dark_grey.event.PenanceLoginSync());
         com.greyhat.dark_grey.combat.SolarRayCastManager.init();
         com.greyhat.dark_grey.event.SolarDashTracker.register();
+        com.greyhat.dark_grey.combat.ClockStop.register();
         com.greyhat.dark_grey.api.BeyondStarSatelliteManager.register();
         com.greyhat.dark_grey.item.meteor.MeteorDashTracker.register();
         com.greyhat.dark_grey.item.meteor.MeteorFlightTracker.register();
@@ -478,6 +539,7 @@ public class DarkGrey {
 
     @Mod.EventHandler
     public void serverStarting(final FMLServerStartingEvent event) {
+        ledger.start();
         DarkGrey.proxy.serverStarting(event);
         event.registerServerCommand((ICommand) new CommandRPGReload());
         event.registerServerCommand((ICommand) new CommandRPGHelp());

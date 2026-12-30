@@ -117,7 +117,7 @@ public class EntityHydrothermalVent extends Entity {
                         int oldScorch = MarkManager.getStacks(target, "scorch");
 
                         DamageSource src = RPGDamageSources.causeHydrothermalVentDamage(currentOwner);
-                        if (target.attackEntityFrom(src, 80.0F)) {
+                        if (com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, src, 80.0F)) {
                             // 100% detonate old scorch
                             if (oldScorch > 0) {
                                 IMarkType markType = MarkRegistry.get("scorch");

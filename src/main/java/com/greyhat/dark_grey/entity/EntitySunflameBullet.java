@@ -1,7 +1,7 @@
 package com.greyhat.dark_grey.entity;
 
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.projectile.EntityThrowable;
+
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
@@ -9,14 +9,9 @@ import net.minecraft.world.World;
 import com.greyhat.dark_grey.mark.MarkManager;
 import com.greyhat.dark_grey.mark.type.ScorchMarkType;
 
-public class EntitySunflameBullet extends EntityThrowable {
+public class EntitySunflameBullet extends GunProjectile {
 
     private float damage;
-    private double startX;
-    private double startY;
-    private double startZ;
-    private static final double MAX_RANGE = 40.0;
-
     public EntitySunflameBullet(World world) {
         super(world);
     }
@@ -24,11 +19,9 @@ public class EntitySunflameBullet extends EntityThrowable {
     public EntitySunflameBullet(World world, EntityLivingBase thrower, float damage) {
         super(world, thrower);
         this.damage = damage;
-        this.startX = thrower.posX;
-        this.startY = thrower.posY;
-        this.startZ = thrower.posZ;
     }
 
+    @Override protected double range(){return getEntityData().getBoolean("VisualOnly")?40:super.range();}
     @Override
     protected float getGravityVelocity() {
         return 0.0f; // No gravity
@@ -38,12 +31,7 @@ public class EntitySunflameBullet extends EntityThrowable {
     public void onUpdate() {
         super.onUpdate();
 
-        if (!worldObj.isRemote) {
-            double distanceSq = this.getDistanceSq(startX, startY, startZ);
-            if (distanceSq > MAX_RANGE * MAX_RANGE) {
-                this.setDead();
-            }
-        } else {
+        if (worldObj.isRemote) {
             // Stunning particle trail
             for (int i = 0; i < 3; i++) {
                 double ox = (worldObj.rand.nextDouble() - 0.5) * 0.2;
@@ -77,7 +65,9 @@ public class EntitySunflameBullet extends EntityThrowable {
                     source.setFireDamage();
                 }
 
-                if (mop.entityHit.attackEntityFrom(source, damage)) {
+                if (mop.entityHit instanceof EntityLivingBase
+                    ? com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability((EntityLivingBase)mop.entityHit,source,damage)
+                    : mop.entityHit.attackEntityFrom(source,damage)) {
                     if (mop.entityHit instanceof EntityLivingBase) {
                         EntityLivingBase target = (EntityLivingBase) mop.entityHit;
 

@@ -31,6 +31,7 @@ public class EntityPhantomStrike extends Entity implements IEntityAdditionalSpaw
     public EntityPhantomStrike(World world) {
         super(world);
         this.setSize(1.5F, 1.5F);
+        this.ignoreFrustumCheck = true;
     }
 
     public EntityPhantomStrike(World world, EntityLivingBase thrower, float damage, Vec3 dashDir) {
@@ -38,6 +39,7 @@ public class EntityPhantomStrike extends Entity implements IEntityAdditionalSpaw
         this.thrower = thrower;
         this.damage = damage;
         this.setSize(1.5F, 1.5F);
+        this.ignoreFrustumCheck = true;
 
         this.setLocationAndAngles(
             thrower.posX,
@@ -107,37 +109,7 @@ public class EntityPhantomStrike extends Entity implements IEntityAdditionalSpaw
             this.moveEntity(this.motionX, this.motionY, this.motionZ);
         }
 
-        // --- Client Side Particle Explosion ---
-        if (this.worldObj.isRemote && this.ticksAlive == 1) {
-            // Generate a burst of particles thrusting forward in a cone shape
-            Vec3 dir = Vec3.createVectorHelper(this.motionX, this.motionY, this.motionZ)
-                .normalize();
-            for (int i = 0; i < 150; i++) {
-                double spread = 0.8;
-                double vx = dir.xCoord * 1.8 + (this.rand.nextDouble() - 0.5) * spread;
-                double vy = dir.yCoord * 1.8 + (this.rand.nextDouble() - 0.5) * spread;
-                double vz = dir.zCoord * 1.8 + (this.rand.nextDouble() - 0.5) * spread;
-
-                this.worldObj.spawnParticle("flame", this.startX, this.startY, this.startZ, vx, vy, vz);
-
-                // Add some critical hit sparks and lava pops
-                if (this.rand.nextInt(3) == 0) {
-                    this.worldObj
-                        .spawnParticle("crit", this.startX, this.startY, this.startZ, vx * 1.2, vy * 1.2, vz * 1.2);
-                }
-                if (this.rand.nextInt(5) == 0) {
-                    this.worldObj
-                        .spawnParticle("lava", this.startX, this.startY, this.startZ, vx * 0.5, vy * 0.5, vz * 0.5);
-                }
-
-                // Add reddust (red/orange)
-                if (this.rand.nextInt(2) == 0) {
-                    this.worldObj.spawnParticle("reddust", this.startX, this.startY, this.startZ, 0.0, 0.0, 0.0);
-                }
-            }
-        }
-        // --------------------------------------
-
+        // 客户端按已同步的起点和枪尖位置绘制整道枪影。
         // P3: Remove isCollidedHorizontally check so it pierces through walls!
 
         if (!this.worldObj.isRemote && this.ticksAlive <= 5) {
@@ -158,7 +130,7 @@ public class EntityPhantomStrike extends Entity implements IEntityAdditionalSpaw
                     hitEntityIds.add(target.getEntityId());
 
                     DamageSource source = RPGDamageSources.causeCasterMagicDamage(this.thrower);
-                    if (source == null || !target.attackEntityFrom(source, this.damage)) {
+                    if (source == null || !com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, source, this.damage)) {
                         continue;
                     }
 

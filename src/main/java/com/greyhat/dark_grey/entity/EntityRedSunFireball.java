@@ -363,7 +363,7 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
             }
             if (target.getEntityId() == this.ownerEntityId) continue;
 
-            boolean damaged = target.attackEntityFrom(ds, currentDamage);
+            boolean damaged = com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, ds, currentDamage);
             if (damaged) {
                 RedSunBurnTracker.mark(target, ownerLiving, this.burnDurationTicks);
                 // Knockback
@@ -429,7 +429,7 @@ public class EntityRedSunFireball extends Entity implements IEntityAdditionalSpa
                     continue;
                 }
 
-                if (target.attackEntityFrom(ds, currentDamage)) {
+                if (com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, ds, currentDamage)) {
                     RedSunBurnTracker.mark(target, ownerLiving, this.burnDurationTicks);
                 }
             }

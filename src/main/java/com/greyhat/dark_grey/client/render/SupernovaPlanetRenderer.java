@@ -81,25 +81,32 @@ public final class SupernovaPlanetRenderer {
                 if(first) {
                     net.minecraft.util.Vec3 dir=p.getLook(event.partialTicks);
                     double forward=(dir.xCoord*x+dir.yCoord*y+dir.zCoord*z)/Math.max(.01,Math.sqrt(x*x+y*y+z*z));
-                    visible*=1-ease((forward-.61)/.28);
+                    visible*=1-ease((forward-.46)/.43);
                 }
                 if(visible<=.01) continue;
                 if(near) {
                     push(px-cx,py-cy,pz-cz);
                     try {
                         begin();
-                        for(int j=1;j<=13;j++) {
-                            double b=a-.034*j,d=SupernovaOrbit.radius(b);
-                            double k=1-j/14.;
-                            star(Math.cos(b)*d,SupernovaOrbit.lift(b),Math.sin(b)*d,.04*k,b,
-                                i==0?0x82e8ff:0xe095ff,k*visible*.8);
+                        // 沿真实公转轨道淡出，避免一串同亮度的闪点。
+                        int tint=i==0?0x82e8ff:0xe0a3ff;
+                        for(int j=0;j<14;j++) {
+                            for(int k=0;k<4;k++) {
+                                double fraction=(j+(k>=2?1:0))/14.;
+                                double b=a-.66*fraction, d=SupernovaOrbit.radius(b);
+                                double edge=k==1 || k==2 ? 1 : -1;
+                                double width=edge*(1-fraction)*.029;
+                                color(tint,visible*.37*(1-fraction)*(1-fraction));
+                                v(Math.cos(b)*(d+width),SupernovaOrbit.lift(b)+width,
+                                    Math.sin(b)*(d+width));
+                            }
                         }
                         T.draw();
                     } finally {
                         pop();
                     }
                 }
-                NovaPlanet.draw(x,y,z,(first?.163:.223)*visible,p.ticksExisted+pt,i,near);
+                NovaPlanet.draw(x,y,z,(first?.163:.223),p.ticksExisted+pt,i,near,visible);
             }
         }
     }

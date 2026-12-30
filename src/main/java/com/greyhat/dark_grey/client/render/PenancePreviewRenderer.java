@@ -64,10 +64,23 @@ public final class PenancePreviewRenderer {
         }
         if (target != null && target.x == next.x && target.y == next.y && target.z == next.z
             && target.radius == next.radius && lastTick % 4 != 0) return;
+        double now = player.ticksExisted;
+        double q = blend(now);
+        double ox = target == null ? next.x : fromX+(target.x-fromX)*q;
+        double oy = target == null ? next.y : fromY+(target.y-fromY)*q;
+        double oz = target == null ? next.z : fromZ+(target.z-fromZ)*q;
+        boolean snap = target == null || Math.abs(next.y-oy)>.8 ||
+            (next.x-ox)*(next.x-ox)+(next.z-oz)*(next.z-oz)>16;
+        fromX = snap ? next.x : ox;
+        fromY = snap ? next.y : oy;
+        fromZ = snap ? next.z : oz;
+        lastMove = now;
         target = next;
         sampleGround(mc.theWorld, next);
     }
 
+    private double fromX, fromY, fromZ, lastMove;
+    private double blend(double now) { return Math.min(1,Math.max(0,(now-lastMove)/1.0)); }
     private void sampleGround(World world, PenancePreviewMessage p) {
         double r = p.radius;
         AxisAlignedBB area = AxisAlignedBB.getBoundingBox(p.x - r, p.y - 0.55, p.z - r,
@@ -141,7 +154,8 @@ public final class PenancePreviewRenderer {
             | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
         GL11.glPushMatrix();
         try {
-            GL11.glTranslated(p.x - x, p.y + 0.034 - y, p.z - z);
+            double q=blend(player.ticksExisted+t);
+            GL11.glTranslated(fromX+(p.x-fromX)*q-x,fromY+(p.y-fromY)*q+.034-y,fromZ+(p.z-fromZ)*q-z);
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glDepthMask(false);
             GL11.glDisable(GL11.GL_LIGHTING);

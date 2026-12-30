@@ -29,6 +29,10 @@ public final class KingdomHud {
         }
     }
 
+    boolean guarding(EntityPlayer p) {
+        return owner==p && status!=null && p.ticksExisted-received<status.guard && status.guard>0;
+    }
+
     public boolean locked(EntityPlayer player) {
         return owner == player && status != null && status.rift > 0 && player.ticksExisted - received < status.rift;
     }

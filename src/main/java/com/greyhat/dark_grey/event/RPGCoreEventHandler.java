@@ -68,6 +68,7 @@ public class RPGCoreEventHandler {
 
     @SubscribeEvent
     public void onLivingHurt(LivingHurtEvent event) {
+        if (com.greyhat.dark_grey.combat.ClockStop.settling(event.entityLiving,event.source)) return;
         if (event.entity.worldObj.isRemote) {
             return;
         }
@@ -128,13 +129,15 @@ public class RPGCoreEventHandler {
             if (heldItem != null && heldItem.hasTagCompound()
                 && heldItem.getTagCompound()
                     .hasKey("SoulValue")) {
-                // Ensure we only apply this for the specific clockhand item
-                if (heldItem.getUnlocalizedName()
-                    .endsWith("suspended_clockhand")) {
+                if (heldItem.getItem() instanceof com.greyhat.dark_grey.api.IRPGItemContainer
+                    && "suspended_clockhand".equals(((com.greyhat.dark_grey.api.IRPGItemContainer)heldItem.getItem()).getRpgItemId())
+                    && com.greyhat.dark_grey.util.DirectAttackClassifier.isDirectAttack(event.source)) {
                     int soulValue = heldItem.getTagCompound()
                         .getInteger("SoulValue");
-                    // 叠加在原有伤害之上 (event.ammount 已经包含了力量buff和暴击等加成)
-                    modifiedDamage = event.ammount + (soulValue / 4.0F);
+
+                    float base = com.greyhat.dark_grey.component.ComponentSuspendedClockhand.soulDamage(soulValue);
+                    // Replace the unarmed 1-point base; independent external bonuses remain separate.
+                    if (base > 0) modifiedDamage = Math.max(0.0F, event.ammount - 1.0F) + base;
                 }
             }
         }
@@ -198,6 +201,7 @@ public class RPGCoreEventHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onMeleeDamageModify(LivingHurtEvent event) {
+        if (com.greyhat.dark_grey.combat.ClockStop.settling(event.entityLiving,event.source)) return;
         if (event.entity.worldObj.isRemote || event.isCanceled()) {
             return;
         }
@@ -297,6 +301,7 @@ public class RPGCoreEventHandler {
 
         EntityPlayer player = event.player;
 
+        com.greyhat.dark_grey.component.ComponentBoneCannon.updateWeight(player);
         // Beyond Star Satellite Movement Speed Update
         net.minecraft.entity.ai.attributes.IAttributeInstance speedAttr = player
             .getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.movementSpeed);

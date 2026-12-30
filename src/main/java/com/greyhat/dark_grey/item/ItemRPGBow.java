@@ -206,7 +206,10 @@ public class ItemRPGBow extends ItemBow implements IRPGItemContainer {
         int useRemaining) {
         if (usingItem != null) {
             int j = usingItem.getMaxItemUseDuration() - useRemaining;
-            if ("rainbow_bow".equals(this.rpgItemId)) {
+            if ("emberwake_bow".equals(rpgItemId) && usingItem != null && usingItem.getItem()==this) {
+                int draw = com.greyhat.dark_grey.component.ComponentEmberwake.DRAW;
+                return bowPullIcons[j >= draw ? 2 : j >= draw/2 ? 1 : 0];
+            } else if ("rainbow_bow".equals(this.rpgItemId)) {
                 if (j >= 40) {
                     return this.bowPullIcons[2];
                 }

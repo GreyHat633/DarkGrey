@@ -1,54 +1,6 @@
 {
   "items": [
     {
-      "id": "cleave_sword",
-      "type": "剑",
-      "displayName": {
-        "zh_CN": "重击巨剑",
-        "en_US": "Heavy Greatsword"
-      },
-      "texture": "dark_grey:cleave_sword",
-      "durability": 0,
-      "damage": 15,
-      "components": [
-        {
-          "name": "重击",
-          "params": {
-            "intervalSeconds": 5.0,
-            "multiplier": 4.0
-          }
-        }
-      ],
-      "enchantments": "16:3"
-    },
-    {
-      "id": "vampire_blade",
-      "type": "剑",
-      "displayName": {
-        "zh_CN": "吸血鬼之刃",
-        "en_US": "Vampire Blade"
-      },
-      "texture": "dark_grey:vampire_blade",
-      "durability": 0,
-      "damage": 200,
-      "components": [
-        {
-          "name": "吸血",
-          "params": {
-            "percent": 0.15
-          }
-        },
-        {
-          "name": "重击",
-          "params": {
-            "intervalSeconds": 5.0,
-            "multiplier": 4.0
-          }
-        }
-      ],
-      "enchantments": "21:2, 16:5"
-    },
-    {
       "id": "supernova_helmet",
       "type": "头盔",
       "displayName": {
@@ -696,7 +648,7 @@
           "params": {}
         }
       ],
-      "maxStackSize": 3,
+      "maxStackSize": 1,
       "enchantments": ""
     },
     {
@@ -715,7 +667,7 @@
           "params": {}
         }
       ],
-      "maxStackSize": 8,
+      "maxStackSize": 1,
       "enchantments": ""
     },
     {
@@ -734,7 +686,7 @@
           "params": {}
         }
       ],
-      "maxStackSize": 6,
+      "maxStackSize": 1,
       "enchantments": ""
     },
     {
@@ -753,7 +705,7 @@
           "params": {}
         }
       ],
-      "maxStackSize": 3,
+      "maxStackSize": 1,
       "enchantments": ""
     },
     {
@@ -906,6 +858,182 @@
         }
       ],
       "enchantments": ""
-    }
+    },
+    {
+      "id": "frost_chord",
+      "type": "剑",
+      "displayName": {
+        "zh_CN": "霜弦",
+        "en_US": "Frost Chord"
+      },
+      "texture": "dark_grey:frost_chord",
+      "durability": 0,
+      "damage": 100,
+      "components": [
+        {
+          "name": "霜弦",
+          "params": {}
+        }
+      ],
+      "enchantments": ""
+    },
+    {
+      "id": "emberwake_bow",
+      "type": "弓",
+      "displayName": {"zh_CN": "滞火弓", "en_US": "Emberwake Bow"},
+      "texture": "dark_grey:emberwake_bow",
+      "durability": 0,
+      "damage": 128,
+      "maxStackSize": 1,
+      "components": [{"name": "滞火弓", "params": {}}],
+      "enchantments": ""
+    },
+    {
+      "id": "defilement",
+      "type": "法杖",
+      "displayName": {"zh_CN": "统御之污秽", "en_US": "Dominion of Defilement"},
+      "texture": "dark_grey:defilement",
+      "durability": 0,
+      "damage": 150,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "eternal_tide",
+      "type": "剑",
+      "displayName": {"zh_CN": "咒物-常世之潮", "en_US": "Cursed Relic - Everworld Tide"},
+      "texture": "dark_grey:eternal_tide",
+      "durability": 0,
+      "damage": 350,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "abyss_pages",
+      "type": "法杖",
+      "displayName": {"zh_CN": "渊之页", "en_US": "Pages of the Abyss"},
+      "texture": "dark_grey:abyss_pages",
+      "durability": 0,
+      "damage": 0,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "ocean_anchor",
+      "type": "大锤",
+      "displayName": {"zh_CN": "渊洋重锚", "en_US": "Abyssal Anchor"},
+      "texture": "dark_grey:ocean_anchor",
+      "durability": 0,
+      "damage": 225,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "ignis",
+      "type": "法杖",
+      "displayName": {"zh_CN": "Ignis", "en_US": "Ignis"},
+      "texture": "dark_grey:ignis",
+      "durability": 0,
+      "damage": 0,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "fission_flask",
+      "type": "usable_item",
+      "displayName": {"zh_CN": "裂解烧瓶", "en_US": "Fission Flask"},
+      "texture": "dark_grey:fission_flask",
+      "durability": 0,
+      "damage": 45,
+      "maxStackSize": 1,
+      "components": [{"name": "裂解烧瓶", "params": {}}],
+      "enchantments": ""
+    },
+    {
+      "id": "deconstruction_round",
+      "type": "弹药",
+      "displayName": {"zh_CN": "解构弹", "en_US": "Deconstruction Round"},
+      "texture": "dark_grey:deconstruction_round",
+      "durability": 0,
+      "damage": 0,
+      "maxStackSize": 64,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "dissociation",
+      "type": "铳",
+      "displayName": {"zh_CN": "解离", "en_US": "Dissociation"},
+      "texture": "dark_grey:dissociation",
+      "durability": 0,
+      "damage": 35,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "dusk_rifle",
+      "type": "铳",
+      "displayName": {"zh_CN": "此岸的黄昏", "en_US": "Dusk on This Shore"},
+      "texture": "dark_grey:wolfsbane_m271",
+      "durability": 0,
+      "damage": 50,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "afterglow",
+      "type": "铳",
+      "displayName": {"zh_CN": "余辉", "en_US": "Afterglow"},
+      "texture": "dark_grey:afterglow",
+      "durability": 0,
+      "damage": 275,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {
+      "id": "heat_death_cannon",
+      "type": "铳",
+      "displayName": {"zh_CN": "热寂重炮", "en_US": "Heat Death Cannon"},
+      "texture": "dark_grey:heat_death_cannon",
+      "durability": 0,
+      "damage": 18000,
+      "maxStackSize": 1,
+      "components": [],
+      "enchantments": ""
+    },
+    {"id":"swamp_blaster","type":"铳","displayName":{"zh_CN":"毒沼爆破枪","en_US":"Mire Blaster"},"texture":"dark_grey:swamp_blaster","durability":0,"damage":750,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"corrosive_rain","type":"铳","displayName":{"zh_CN":"蚀世之霖","en_US":"Corrosive Rain"},"texture":"dark_grey:corrosive_rain","durability":0,"damage":0,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"scope_1x","type":"瞄具","displayName":{"zh_CN":"1倍红点瞄具","en_US":"1x Sight"},"texture":"dark_grey:scope_1x","durability":0,"damage":0,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"scope_2x","type":"瞄具","displayName":{"zh_CN":"2倍瞄准镜","en_US":"2x Sight"},"texture":"dark_grey:scope_2x","durability":0,"damage":0,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"scope_4x","type":"瞄具","displayName":{"zh_CN":"4倍瞄准镜","en_US":"4x Sight"},"texture":"dark_grey:scope_4x","durability":0,"damage":0,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"scope_8x","type":"瞄具","displayName":{"zh_CN":"8倍瞄准镜","en_US":"8x Sight"},"texture":"dark_grey:scope_8x","durability":0,"damage":0,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"gunsmith_helmet","type":"头盔","displayName":{"zh_CN":"枪械师头盔","en_US":"Gunsmith helmet"},"texture":"dark_grey:gunsmith_helmet","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"gunsmith_chestplate","type":"胸甲","displayName":{"zh_CN":"枪械师胸甲","en_US":"Gunsmith chestplate"},"texture":"dark_grey:gunsmith_chestplate","durability":0,"damage":0,"armor":8,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"gunsmith_leggings","type":"护腿","displayName":{"zh_CN":"枪械师护腿","en_US":"Gunsmith leggings"},"texture":"dark_grey:gunsmith_leggings","durability":0,"damage":0,"armor":6,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"gunsmith_boots","type":"靴子","displayName":{"zh_CN":"枪械师战靴","en_US":"Gunsmith boots"},"texture":"dark_grey:gunsmith_boots","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"master_gunsmith_helmet","type":"头盔","displayName":{"zh_CN":"大师枪械师头盔","en_US":"Master Gunsmith helmet"},"texture":"dark_grey:master_gunsmith_helmet","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"master_gunsmith_chestplate","type":"胸甲","displayName":{"zh_CN":"大师枪械师胸甲","en_US":"Master Gunsmith chestplate"},"texture":"dark_grey:master_gunsmith_chestplate","durability":0,"damage":0,"armor":8,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"master_gunsmith_leggings","type":"护腿","displayName":{"zh_CN":"大师枪械师护腿","en_US":"Master Gunsmith leggings"},"texture":"dark_grey:master_gunsmith_leggings","durability":0,"damage":0,"armor":6,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"master_gunsmith_boots","type":"靴子","displayName":{"zh_CN":"大师枪械师战靴","en_US":"Master Gunsmith boots"},"texture":"dark_grey:master_gunsmith_boots","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"fallen_gunsmith_helmet","type":"头盔","displayName":{"zh_CN":"沉沦枪械师头盔","en_US":"Fallen Gunsmith helmet"},"texture":"dark_grey:fallen_gunsmith_helmet","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"fallen_gunsmith_chestplate","type":"胸甲","displayName":{"zh_CN":"沉沦枪械师胸甲","en_US":"Fallen Gunsmith chestplate"},"texture":"dark_grey:fallen_gunsmith_chestplate","durability":0,"damage":0,"armor":8,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"fallen_gunsmith_leggings","type":"护腿","displayName":{"zh_CN":"沉沦枪械师护腿","en_US":"Fallen Gunsmith leggings"},"texture":"dark_grey:fallen_gunsmith_leggings","durability":0,"damage":0,"armor":6,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"fallen_gunsmith_boots","type":"靴子","displayName":{"zh_CN":"沉沦枪械师战靴","en_US":"Fallen Gunsmith boots"},"texture":"dark_grey:fallen_gunsmith_boots","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"trainee_gunsmith_helmet","type":"头盔","displayName":{"zh_CN":"见习枪械师头盔","en_US":"Trainee Gunsmith helmet"},"texture":"dark_grey:trainee_gunsmith_helmet","durability":0,"damage":0,"armor":2,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"trainee_gunsmith_chestplate","type":"胸甲","displayName":{"zh_CN":"见习枪械师胸甲","en_US":"Trainee Gunsmith chestplate"},"texture":"dark_grey:trainee_gunsmith_chestplate","durability":0,"damage":0,"armor":6,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"trainee_gunsmith_leggings","type":"护腿","displayName":{"zh_CN":"见习枪械师护腿","en_US":"Trainee Gunsmith leggings"},"texture":"dark_grey:trainee_gunsmith_leggings","durability":0,"damage":0,"armor":5,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"trainee_gunsmith_boots","type":"靴子","displayName":{"zh_CN":"见习枪械师战靴","en_US":"Trainee Gunsmith boots"},"texture":"dark_grey:trainee_gunsmith_boots","durability":0,"damage":0,"armor":2,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"plague_doctor_helmet","type":"头盔","displayName":{"zh_CN":"疫病鸟嘴面具","en_US":"Plague Doctor helmet"},"texture":"dark_grey:plague_doctor_helmet","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"plague_doctor_chestplate","type":"胸甲","displayName":{"zh_CN":"疫病披肩长衣","en_US":"Plague Doctor chestplate"},"texture":"dark_grey:plague_doctor_chestplate","durability":0,"damage":0,"armor":8,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"plague_doctor_leggings","type":"护腿","displayName":{"zh_CN":"疫病长袍","en_US":"Plague Doctor leggings"},"texture":"dark_grey:plague_doctor_leggings","durability":0,"damage":0,"armor":6,"maxStackSize":1,"components":[],"enchantments":""},
+    {"id":"plague_doctor_boots","type":"靴子","displayName":{"zh_CN":"疫病皮靴","en_US":"Plague Doctor boots"},"texture":"dark_grey:plague_doctor_boots","durability":0,"damage":0,"armor":3,"maxStackSize":1,"components":[],"enchantments":""}
   ]
 }

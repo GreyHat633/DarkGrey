@@ -151,7 +151,7 @@ public final class CycleRain {
         start=world.getTotalWorldTime();
         arrow.setDead();
         WeaponBurstMessage.rain(owner,x,y,z,radius,20*seconds);
-        world.playSoundEffect(x,y,z,"random.orb",1.5f,.68f);
+        world.playSoundEffect(x,y,z,"mob.enderdragon.growl",.13F,1.36F);
     }
 
     private void pulse() {

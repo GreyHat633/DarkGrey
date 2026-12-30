@@ -197,7 +197,7 @@ public class ComponentWolfsbaneM271
                     world.playSoundAtEntity(player, "random.explode", 1.0F, 1.5F);
                 }
 
-                GunMagazineHelper.setLoadedAmmo(weaponStack, ammo - 1);
+                GunMagazineHelper.setLoadedAmmo(weaponStack, ammo - com.greyhat.dark_grey.combat.GunGear.spent(player,1));
 
                 if (player instanceof EntityPlayerMP) {
                     ((EntityPlayerMP) player).updateHeldItem();
@@ -236,7 +236,7 @@ public class ComponentWolfsbaneM271
         tooltipLines.add(EnumChatFormatting.AQUA + "弹药：审判骰");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.YELLOW + "长按右键：装填 (" + (loadTicksRequired / 20.0f) + "秒)");
-        tooltipLines.add(EnumChatFormatting.YELLOW + "左键：发射");
+        tooltipLines.add(EnumChatFormatting.YELLOW + "左键发射 · 射程 128 格");
         tooltipLines.add("");
         tooltipLines.add(EnumChatFormatting.GREEN + "俄罗斯轮盘：");
         tooltipLines.add(EnumChatFormatting.GRAY + "  如果触发轮盘：");

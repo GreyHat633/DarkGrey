@@ -73,11 +73,14 @@ public final class MartyrCast {
         if (cast != null && cast.valid(p)) return;
         cast = new MartyrCast(p, held, ticks, multiplier, cap, radius);
         active.put(p, cast);
+        com.greyhat.dark_grey.network.WeaponBurstMessage.warning(p,radius,ticks);
         cast.anchor(p);
     }
 
     public static void cancel(EntityPlayer p) {
-        casts(p.worldObj).remove(p);
+        MartyrCast old=casts(p.worldObj).remove(p);
+        if (old!=null && !p.worldObj.isRemote && old.world==p.worldObj)
+            com.greyhat.dark_grey.network.WeaponBurstMessage.warning(p,old.radius,0);
     }
 
     /** 供护甲结算和显示共用。不同玩家、客户端和本地服务器的施法互不干扰。 */
@@ -122,6 +125,7 @@ public final class MartyrCast {
         if (cause instanceof AbsoluteDeathSource
             && ((AbsoluteDeathSource) cause).getReason() == AbsoluteDeathReason.NUCLEAR_MARTYR) return true;
         MartyrCast cast = SERVER.remove(p);
+        if (cast!=null && cast.world==p.worldObj) com.greyhat.dark_grey.network.WeaponBurstMessage.warning(p,cast.radius,0);
         if (cast == null || p.worldObj != cast.world || p.inventory.currentItem != cast.slot
             || p.getCurrentEquippedItem() != cast.stack || !p.isUsingItem()) return false;
         float power = cast.progress();
@@ -137,6 +141,7 @@ public final class MartyrCast {
         return (int) Math.max(0, duration - Math.max(0L, world.getTotalWorldTime() - start));
     }
 
+    public float radius() { return radius; }
     public float progress() { return (duration - remaining()) / (float) duration; }
 
     private boolean valid(EntityPlayer p) {
@@ -234,6 +239,8 @@ public final class MartyrCast {
             cast.anchor(p);
             if (event.phase != TickEvent.Phase.END || p.worldObj.isRemote || !(p instanceof EntityPlayerMP)) return;
             int left = cast.remaining();
+            if(left>0 && left<cast.duration && left%20==0)
+                com.greyhat.dark_grey.network.WeaponBurstMessage.warning(p,cast.radius,left);
             if (left == 0) {
                 // 从蓄力表移除后再请求绝对死亡，避免再次触发死亡引爆或自身易伤。
                 cancel(p);

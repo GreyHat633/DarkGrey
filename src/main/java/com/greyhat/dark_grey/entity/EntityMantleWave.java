@@ -95,6 +95,7 @@ public final class EntityMantleWave extends Entity implements IEntityAdditionalS
         @cpw.mods.fml.common.eventhandler.SubscribeEvent
         public void tick(cpw.mods.fml.common.gameevent.TickEvent.WorldTickEvent e) {
             if (e.world.isRemote || e.phase!=cpw.mods.fml.common.gameevent.TickEvent.Phase.END) return;
+            ComponentMantleCollapse.tickWaves(e.world);
             java.util.List<EntityMantleWave> list=WAVES.get(e.world);
             if (list==null) return;
             for (int i=list.size()-1;i>=0;i--) {
@@ -124,7 +125,7 @@ public final class EntityMantleWave extends Entity implements IEntityAdditionalS
         wave.origin(m.x,m.y,m.z);
         return wave;
     }
-    private boolean enemy(EntityLivingBase e) {
+    public static boolean enemy(EntityPlayer owner, EntityLivingBase e) {
         if (!e.isEntityAlive() || !CombatTargeting.canDamage(owner, e, false)) return false;
         if (e instanceof EntityPlayer) return true;
         if (e instanceof EntityVillager || owner.isOnSameTeam(e)) return false;
@@ -166,6 +167,35 @@ public final class EntityMantleWave extends Entity implements IEntityAdditionalS
         }
     }
 
+    // Vanilla compares the next hit against lastDamage while the target is protected.
+    // A separate wave must not overwrite that threshold for an existing hit.
+    private static final Field PREVIOUS_HIT = findPreviousHit();
+    private static Field findPreviousHit() {
+        for (String name : new String[]{"lastDamage", "field_110153_bc"}) {
+            try {
+                Field field=EntityLivingBase.class.getDeclaredField(name);
+                if (field.getType()!=Float.TYPE) continue;
+                field.setAccessible(true);
+                return field;
+            } catch (ReflectiveOperationException | SecurityException ignored) {}
+        }
+        return null;
+    }
+
+    private static boolean waveHit(EntityLivingBase e,DamageSource source,float damage) {
+        float before=Float.NaN;
+        if (PREVIOUS_HIT!=null && e.hurtResistantTime>e.maxHurtResistantTime/2) {
+            try { before=PREVIOUS_HIT.getFloat(e); } catch (IllegalAccessException ignored) {}
+        }
+        try {
+            return RPGDamageSources.dealDamageWithoutInvulnerability(e,source,damage);
+        } finally {
+            if (Float.isFinite(before)) {
+                try { PREVIOUS_HIT.setFloat(e,before); } catch (IllegalAccessException ignored) {}
+            }
+        }
+    }
+
     private void sweep() {
         if (SplashRecursionGuard.isProcessingSplash()) return;
         double outer = radius * Math.min(1, ticksExisted / (double) travel);
@@ -179,7 +209,7 @@ public final class EntityMantleWave extends Entity implements IEntityAdditionalS
         for (Object obj : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, area)) {
             EntityLivingBase e = (EntityLivingBase) obj;
             double dx = e.posX - x0, dz = e.posZ - z0, d2 = dx * dx + dz * dz;
-            if (d2 > outer * outer + 1.0e-6 || d2 < inner * inner || hit.contains(e.getUniqueID()) || !enemy(e)) continue;
+            if (d2 > outer * outer + 1.0e-6 || d2 < inner * inner || hit.contains(e.getUniqueID()) || !enemy(owner, e)) continue;
             double ground = terrain.height(dx, dz);
             double feet = e.boundingBox.minY;
             if (!Double.isFinite(ground) || feet < ground - 0.35 || feet > ground + 1.5) continue;
@@ -189,7 +219,7 @@ public final class EntityMantleWave extends Entity implements IEntityAdditionalS
             boolean landed;
             SplashRecursionGuard.setProcessingSplash(true);
             try {
-                landed = RPGDamageSources.dealDamageWithoutInvulnerability(e, source, damage);
+                landed = waveHit(e,source,damage);
             } finally {
                 SplashRecursionGuard.setProcessingSplash(false);
             }

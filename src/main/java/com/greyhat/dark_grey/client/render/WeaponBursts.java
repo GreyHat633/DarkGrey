@@ -30,11 +30,20 @@ public final class WeaponBursts {
         final WeaponBurstMessage message;
         final long start;
         final EntityMantleWave wave;
+        final MeteorDebris debris;
         Effect(WeaponBurstMessage message, long start, World world) {
             wave = message.kind==WeaponBurstMessage.MANTLE ? EntityMantleWave.visual(world,message) : null;
+            debris=message.kind==WeaponBurstMessage.METEOR_LANDING?
+                new MeteorDebris(world,message.x,message.y,message.z,message.data[0]):null;
             this.message = message;
             this.start = start;
         }
+    }
+
+    // Server time corrections must not age a wave or a landing out of the scene.
+    private static long localClock(World world) {
+        Entity viewer=Minecraft.getMinecraft().thePlayer;
+        return viewer==null ? world.getTotalWorldTime() : viewer.ticksExisted;
     }
 
     private void reset() {
@@ -49,9 +58,54 @@ public final class WeaponBursts {
         if (event.world.isRemote && event.world == scene) reset();
     }
 
+    // Local follow-up for the original batch of successfully cursed entity IDs.
+    public void curseTarget(Entity e) {
+        WeaponBurstMessage m=new WeaponBurstMessage();
+        m.kind=WeaponBurstMessage.CURSE;
+        m.x=e.posX; m.y=e.boundingBox.minY+e.height*.52; m.z=e.posZ;
+        m.dimension=e.dimension;
+        m.data=new float[]{Math.max(.38F,Math.min(1.6F,e.width*.85F))};
+        m.count=1;
+        accept(m);
+    }
+
     public void accept(WeaponBurstMessage m) {
         World world = Minecraft.getMinecraft().theWorld;
         if (world == null || world.provider.dimensionId != m.dimension) return;
+        if(m.kind==WeaponBurstMessage.DEPTH_TRACE){
+            double x=m.data[0],y=m.data[1],z=m.data[2];
+            int k=(int)m.data[3],samples=Math.max(2,(int)Math.min(45,Math.sqrt(x*x+y*y+z*z)*1.8));
+            if(k<=2){
+                // The player may disable particles. Draw this short shot from the same trace packet.
+                enqueue(world,m);return;
+            }
+            for(int i=1;i<=samples;i++){
+                double f=(double)i/samples;
+                double spread=k==3?f*4:0;
+                world.spawnParticle("reddust",m.x+x*f+(world.rand.nextDouble()-.5)*spread,
+                    m.y+y*f+(world.rand.nextDouble()-.5)*spread,m.z+z*f+(world.rand.nextDouble()-.5)*spread,
+                    k>=3?.21:.94,k==0?.27:k>=3?1:.69,k==0?1:k==4?.75:.13);
+            }
+            return;
+        }
+        if(m.kind==WeaponBurstMessage.METEOR_LANDING && Minecraft.getMinecraft().thePlayer!=null &&
+            Minecraft.getMinecraft().thePlayer.getEntityId()==m.caster) {
+            com.greyhat.dark_grey.item.meteor.MeteorTrajectoryRenderer.showLanding(
+                world,m.x,m.y,m.z,m.data[0],true);
+            return;
+        }
+        if (m.kind == WeaponBurstMessage.KINGDOM_POSE) {
+            WeaponMotion.observe(world.getEntityByID(m.caster),m.count,m.duration);
+            return;
+        }
+        if (m.kind == WeaponBurstMessage.STASIS) {
+            com.greyhat.dark_grey.combat.ClockStop.mirror(world,m.targets);
+            return;
+        }
+        if (m.kind == WeaponBurstMessage.MARTYR) {
+            MartyrHud.warning(world,m);
+            return;
+        }
         if (m.kind == WeaponBurstMessage.RAIN) {
             LightRainRenderer.INSTANCE.accept(m);
             return;
@@ -86,6 +140,11 @@ public final class WeaponBursts {
             particles(world, m, "lava", Math.min(180, (int) (15 * size)), radius * 0.5, 0.5);
             return;
         }
+        if (m.kind == WeaponBurstMessage.METEOR)
+            world.playSound(m.x, m.y, m.z, "random.explode", .5F, .8F + random.nextFloat()*.2F, false);
+        enqueue(world,m);
+    }
+    private void enqueue(World world,WeaponBurstMessage m){
         if (world != scene) {
             reset();
             scene = world;
@@ -95,7 +154,27 @@ public final class WeaponBursts {
             rock.pillar = true;
         }
         if (active.size() >= 128) active.removeFirst();
-        active.addLast(new Effect(m, world.getTotalWorldTime(), world));
+        active.addLast(new Effect(m, localClock(world), world));
+    }
+
+    private static void shot(WeaponBurstMessage m,double x,double y,double z,double t){
+        double u=m.data[0],v=m.data[1],w=m.data[2],len=Math.sqrt(u*u+v*v+w*w);
+        if(len<.02)return;
+        double flat=Math.max(.001,Math.hypot(u,w)),alpha=1-t;
+        int n=Math.max(2,Math.min(54,(int)Math.ceil(len*1.5)));
+        AstralFx.pushSmooth(x,y,z);
+        try{
+            AstralFx.begin();
+            for(int i=0;i<n;i++){
+                double f=(i+.34+t*.4)/n,off=(1-f)*.21,sz=.018+.025*f;
+                double px=u*f-w/flat*off,py=v*f-off*.76,pz=w*f+u/flat*off;
+                double h=Math.min(1-f,.56/n);
+                int c=i%4==0?0xffedff:m.data[3]==0?0xeb53ff:0xffb123;
+                RelicFx.line(px,py,pz,px+u*h,py+v*h,pz+w*h,sz,c,.88*alpha,.4*alpha);
+                BlockFx.column(AstralFx.T,px,py-sz,pz,sz,sz,py+sz,c,alpha,true);
+            }
+            AstralFx.T.draw();
+        }finally{AstralFx.pop();}
     }
 
     private void shards(World w, WeaponBurstMessage m) {
@@ -139,20 +218,30 @@ public final class WeaponBursts {
         double cx = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * t;
         double cy = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * t;
         double cz = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * t;
-        long now = scene.getTotalWorldTime();
+        long now = localClock(scene);
         for (Iterator<Effect> it = active.iterator(); it.hasNext();) {
             Effect effect = it.next();
             WeaponBurstMessage m = effect.message;
             long age = now - effect.start;
             boolean pillar = m.kind == WeaponBurstMessage.PILLAR;
-            int lifetime=effect.wave!=null ? effect.wave.travel+5 :
+            boolean impact = m.kind >= WeaponBurstMessage.CRUSH && m.kind <= WeaponBurstMessage.FLARE;
+            boolean tracer=m.kind==WeaponBurstMessage.DEPTH_TRACE;
+            int lifetime=tracer?3:effect.debris!=null ? 26 : m.contacts() ? (m.kind==WeaponBurstMessage.ASH_DETONATION?15:10) : impact ? RelicFx.duration(m) : effect.wave!=null ? effect.wave.travel+5 :
                 (pillar ? EntityMantleWave.PILLAR_TICKS : EntityKingdomArc.FLASH_TICKS);
             if (age < 0 || age >= lifetime) {
                 it.remove();
                 continue;
             }
             double x = m.x - cx, y = m.y - cy, z = m.z - cz;
-            if (effect.wave!=null) {
+            if(tracer) {
+                shot(m,x,y,z,(age+t)/lifetime);
+            } else if(effect.debris!=null) {
+                effect.debris.draw(x,y,z,age+t);
+            } else if(m.contacts()) {
+                if(x*x+y*y+z*z<56*56) PixelImpact.draw(m,x,y,z,(age+t)/lifetime);
+            } else if (impact) {
+                if (x*x+y*y+z*z < 80*80) RelicFx.effect(m,x,y,z,(age+t)/lifetime);
+            } else if (effect.wave!=null) {
                 effect.wave.ticksExisted=(int)age;
                 pillarRenderer.doRender(effect.wave,x,y,z,0,t);
             } else if (pillar) {

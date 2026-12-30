@@ -40,6 +40,7 @@ import com.greyhat.dark_grey.mark.api.MarkRemovalReason;
 import com.greyhat.dark_grey.mark.type.AshScarMarkType;
 import com.greyhat.dark_grey.network.KingdomStatusMessage;
 import com.greyhat.dark_grey.network.KingdomChargeMessage;
+import com.greyhat.dark_grey.network.WeaponBurstMessage;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -62,6 +63,7 @@ public final class KingdomCombat {
         long burstWindow;
         final Map<Integer, Integer> bursts = new java.util.HashMap<>();
         int sentCount = -1;
+        int stance, stroke;
         long lastSent = -100;
         ItemStack charging;
         long began, seen;
@@ -118,6 +120,9 @@ public final class KingdomCombat {
             s.world.playSoundEffect(p.posX, p.posY + 1, p.posZ, "mob.enderdragon.wings", 0.75F, 0.76F);
         }
         s.world.spawnEntityInWorld(s.lastWave);
+        s.stroke^=1;
+        WeaponBurstMessage.pose(p,charged ? WeaponBurstMessage.COLLAPSE :
+            s.stroke==1 ? WeaponBurstMessage.LEFT : WeaponBurstMessage.RIGHT,charged?10:skill.swingTicks);
         s.world.playSoundEffect(p.posX, p.posY + 1, p.posZ, "mob.irongolem.throw", 0.42F, 1.35F);
         s.world.playSoundEffect(p.posX, p.posY + 1, p.posZ, "random.bow", 0.38F, 1.06F + 0.06F * (s.time.count % 3));
         if (s.time.riftEnd > now) readySound(p);
@@ -200,10 +205,15 @@ public final class KingdomCombat {
             s.cancelCharge();
             p.getEntityData().removeTag(READY);
             readySound(p);
+            Vec3 look=p.getLookVec();
+            double x=p.posX+look.xCoord*1.34,y=p.posY+p.getEyeHeight()+look.yCoord*1.34-.19,z=p.posZ+look.zCoord*1.34;
+            WeaponBurstMessage glass=WeaponBurstMessage.contacts(WeaponBurstMessage.PARRY_GLASS,x,y,z);
+            glass.contact(x,y,z,.81);
+            glass.send(s.world);
         }
     }
 
-    private static boolean projectile(Entity e) {
+    static boolean projectile(Entity e) {
         return e instanceof IProjectile || e instanceof IThrowableEntity || e instanceof EntityThrowable
             || e instanceof EntityArrow || e instanceof EntityFireball || e instanceof EntityFishHook
             || e instanceof EntityRedSunFireball || e instanceof EntityUndergroundSunOrb
@@ -284,7 +294,11 @@ public final class KingdomCombat {
         java.util.List<KingdomChargeMessage> inputs = KingdomChargeMessage.drain((EntityPlayerMP) p);
         State s = ACTIVE.get(p);
         if (!p.isEntityAlive() || !held(p)) {
-            if (s != null) s.cancelCharge();
+            if (s != null) {
+                s.cancelCharge();
+                if(s.stance!=0) WeaponBurstMessage.pose(p,WeaponBurstMessage.REST,0);
+                s.stance=0;
+            }
             if (s != null && p.isEntityAlive() && s.world == p.worldObj
                 && (s.time.riftEnd > s.world.getTotalWorldTime()
                     || s.time.lastSwing > s.world.getTotalWorldTime() - s.skill.swingTicks)) {
@@ -310,6 +324,14 @@ public final class KingdomCombat {
         if (s.lastWave != null && s.lastWave.isDead) s.lastWave = null;
         if (now == t.guardReady && t.guardReady != 0) p.getEntityData().removeTag(READY);
         int elapsed = s.charging == null ? 0 : (int) Math.min(s.skill.chargeTicks, now - s.began);
+        int stance=t.riftEnd>now ? WeaponBurstMessage.READY : t.guardEnd>now ? WeaponBurstMessage.BLOCK :
+            elapsed>=4 ? WeaponBurstMessage.WIND : WeaponBurstMessage.REST;
+        if(s.stance!=stance) {
+            s.stance=stance;
+            int duration=stance==WeaponBurstMessage.WIND ? s.skill.chargeTicks :
+                stance==WeaponBurstMessage.READY ? KingdomWindow.left(t.riftEnd,now) : KingdomWindow.left(t.guardEnd,now);
+            WeaponBurstMessage.pose(p,stance,duration);
+        }
         if (s.sentCharge == elapsed && s.sentCount == t.count && now - s.lastSent < 10
             && now > t.guardEnd && now > t.riftEnd
             && (now > t.guardReady || now - s.lastSent < 2)) return;
@@ -385,6 +407,7 @@ public final class KingdomCombat {
         DarkGrey.NETWORK.sendTo(new com.greyhat.dark_grey.network.KingdomDashMessage(
             p.dimension, fx * range, fz * range), (EntityPlayerMP) p);
         s.world.spawnEntityInWorld(trail);
+        WeaponBurstMessage.pose(p,WeaponBurstMessage.RUSH,KingdomRush.TICKS);
         s.world.playSoundEffect(from.xCoord, from.yCoord, from.zCoord, "mob.enderdragon.wings", 0.45F, 1.85F);
     }
 
@@ -424,6 +447,7 @@ public final class KingdomCombat {
         }
         ComponentAshKingdom skill = s.skill;
         float power = rush.power;
+        WeaponBurstMessage scars=null;
         DamageSource hit = new EntityDamageSourceIndirect("player", rush.trail, p);
         for (Object obj : world.getEntitiesWithinAABB(EntityLivingBase.class, area)) {
             EntityLivingBase mob = (EntityLivingBase) obj;
@@ -442,12 +466,15 @@ public final class KingdomCombat {
             if (!mob.isEntityAlive() || detonations >= 2) continue;
             MarkManager.apply(mob, AshScarMarkType.ID, 1, p);
             if (MarkManager.getStacks(mob, AshScarMarkType.ID) >= AshScarMarkType.MAX) {
+                if(scars==null) scars=WeaponBurstMessage.contacts(WeaponBurstMessage.ASH_DETONATION,p.posX,p.posY,p.posZ);
+                scars.contact(mob.posX,mob.boundingBox.minY+mob.height*.54,mob.posZ,.55+.37*mob.width);
                 s.bursts.put(mob.getEntityId(), detonations + 1);
                 MarkManager.remove(mob, AshScarMarkType.ID, MarkRemovalReason.CONSUMED);
                 RPGDamageSources.dealIndependentProjectileDamage(mob, hit, power * skill.burstMultiplier);
                 world.playSoundEffect(mob.posX, mob.posY, mob.posZ, "random.glass", 0.7F, 0.7F);
             }
         }
+        if(scars!=null) scars.send(world);
     }
 
     public static boolean loaded(World world, AxisAlignedBB box) {

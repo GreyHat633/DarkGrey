@@ -55,10 +55,7 @@ public class EntityBoneSpikesField extends Entity {
             return;
         }
 
-        if (this.worldObj.isRemote) {
-            spawnParticles();
-            return;
-        }
+        if (this.worldObj.isRemote) return;
 
         EntityLivingBase owner = this.resolveThrower();
         if (owner == null) {
@@ -87,7 +84,7 @@ public class EntityBoneSpikesField extends Entity {
                 if ((bitmask & (1 << index)) != 0) {
                     // Apply damage and mark
                     DamageSource source = DamageSource.causeIndirectMagicDamage(this, owner);
-                    boolean damaged = entity.attackEntityFrom(source, this.lingeringDamage);
+                    boolean damaged = com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(entity, source, this.lingeringDamage);
                     if (!damaged) {
                         continue;
                     }
@@ -135,26 +132,9 @@ public class EntityBoneSpikesField extends Entity {
         return this.thrower;
     }
 
-    private void spawnParticles() {
-        int bitmask = this.dataWatcher.getWatchableObjectInt(16);
-        for (int i = 0; i < 9; i++) {
-            if ((bitmask & (1 << i)) != 0) {
-                int count = 1 + this.rand.nextInt(2); // spawn 1 to 2 particles per cell every tick
-                for (int p = 0; p < count; p++) {
-                    int relX = (i % 3) - 1;
-                    int relZ = (i / 3) - 1;
-                    double px = this.posX + relX + (this.rand.nextDouble() - 0.5) * 0.8;
-                    double pz = this.posZ + relZ + (this.rand.nextDouble() - 0.5) * 0.8;
-                    double py = this.posY + 0.1; // slightly above ground
-
-                    double vx = (this.rand.nextDouble() - 0.5) * 0.08;
-                    double vy = 0.05 + this.rand.nextDouble() * 0.1;
-                    double vz = (this.rand.nextDouble() - 0.5) * 0.08;
-
-                    this.worldObj.spawnParticle("iconcrack_352", px, py, pz, vx, vy, vz);
-                }
-            }
-        }
+    /** 渲染只读取伤害结算使用的九格状态。 */
+    public int activeSpikes() {
+        return dataWatcher.getWatchableObjectInt(16);
     }
 
     @Override

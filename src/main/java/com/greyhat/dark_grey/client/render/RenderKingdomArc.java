@@ -46,6 +46,12 @@ public final class RenderKingdomArc extends Render {
             GL11.glTranslated(x, y, z);
             GL11.glRotated(Math.toDegrees(Math.atan2(arc.fx, arc.fz)), 0, 1, 0);
             GL11.glRotated(-Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, arc.fy)))), 1, 0, 0);
+            // 仅压缩本地蓄力预览的纵深。两翼继续展开，雾气和刃尖一起留在手边。
+            // 使用刃面自己的坐标轴，仰视、俯视都不会改变和身体之间的距离。
+            if (arc.charged && arc.isWave() && arc.speed == 0 && arc.range > 0) {
+                GL11.glTranslated(0, 0, .50);
+                GL11.glScaled(1, .40, (.64 + .18 * colors.amount) / arc.range);
+            }
             GL11.glDisable(GL11.GL_LIGHTING);
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             GL11.glDisable(GL11.GL_CULL_FACE);
@@ -79,7 +85,15 @@ public final class RenderKingdomArc extends Render {
             else {
                 if (arc.fadeProgress(age) < 1) blade(mesh, arc, age, density, brightness, colors);
                 if (arc.charged && arc.speed > 0 && density > 0) {
-                    CollapseEffects.dust(mesh, arc, age, head(arc, age), density);
+                    double tip = head(arc, age);
+                    double weight = (1 - arc.fadeProgress(age)) * Math.min(1, tip / 1.4);
+                    // 星点仅标记真正造成伤害的刃锋，后面的雾气自然淡出。
+                    for (int i=-3; i<=3 && weight>0; i++) {
+                        double u=i/3.0, d=tip-arc.setback(u);
+                        if(d>.05) star(mesh, u*arc.span*.5, 0, d,
+                            i==0?.155:.09, colors.spark, weight*.88);
+                    }
+                    CollapseEffects.dust(mesh, arc, age, tip, density);
                 }
             }
             mesh.draw();
@@ -100,7 +114,7 @@ public final class RenderKingdomArc extends Render {
 
     private static double head(EntityKingdomArc a, double age) {
         if (a.speed == 0) return a.range;
-        return Math.min(a.reach(), (age + 0.2) * a.speed);
+        return Math.min(a.reach(), (a.charged ? Math.max(0, age - .5) : age + .2) * a.speed);
     }
 
     // 主刃后方两道分叉光丝随剑气运动，散开时逐渐断为星点。

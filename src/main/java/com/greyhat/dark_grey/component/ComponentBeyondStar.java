@@ -140,6 +140,10 @@ public class ComponentBeyondStar implements IRPGComponent, IOnHit, IOnRightClick
             LEGACY_COOLDOWN_END_TICK_KEY);
     }
 
+    public int visualChargeTicks() { return Math.max(1, chargeTicks); }
+    public double visualRadius() { return detonationRadius; }
+    public double visualHalfHeight() { return verticalHalfHeight; }
+
     private void startCooldown(EntityPlayer player) {
         CooldownHelper.start(
             player.getEntityData(),
@@ -174,145 +178,6 @@ public class ComponentBeyondStar implements IRPGComponent, IOnHit, IOnRightClick
             return;
         }
 
-        if (player.worldObj.isRemote) { // removed count % 2 == 0 to double the tick rate
-            List<EntityLivingBase> targets = player.worldObj.getEntitiesWithinAABB(
-                EntityLivingBase.class,
-                player.boundingBox.expand(detonationRadius, verticalHalfHeight, detonationRadius));
-
-            boolean spawned = false;
-            for (EntityLivingBase target : targets) {
-                if (target != player && MarkManager.has(target, ScorchMarkType.ID)) {
-                    spawned = true;
-                    for (int i = 0; i < 6; i++) { // Increased from 3 to 6
-                        double tx = target.posX + (player.worldObj.rand.nextDouble() - 0.5) * target.width;
-                        double tz = target.posZ + (player.worldObj.rand.nextDouble() - 0.5) * target.width;
-
-                        // posY on client is eye level, so posY - 0.8 is roughly waist level
-                        double targetY = player.posY - 0.8;
-                        double dist = Math
-                            .sqrt((tx - player.posX) * (tx - player.posX) + (tz - player.posZ) * (tz - player.posZ));
-
-                        // Planar vortex height (slightly arched at the edges)
-                        double vortexY = targetY + (dist * 0.15) + (player.worldObj.rand.nextDouble() - 0.5) * 0.2;
-
-                        // Velocity towards player
-                        double vx = player.posX - tx;
-                        double vyVortex = targetY - vortexY;
-                        double vz = player.posZ - tz;
-
-                        // Vortex particles (flat plane) moving inwards with separate random offsets
-                        double dxSmoke = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                        double dzSmoke = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                            player.worldObj,
-                            "largesmoke",
-                            tx + dxSmoke,
-                            vortexY,
-                            tz + dzSmoke,
-                            vx * 0.15,
-                            vyVortex * 0.15,
-                            vz * 0.15);
-
-                        double dxFlame = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                        double dzFlame = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                            player.worldObj,
-                            "flame",
-                            tx + dxFlame,
-                            vortexY,
-                            tz + dzFlame,
-                            vx * 0.15,
-                            vyVortex * 0.15,
-                            vz * 0.15);
-
-                        // Red/Black ambient spark dust
-                        if (player.worldObj.rand.nextBoolean()) {
-                            com.greyhat.dark_grey.DarkGrey.proxy
-                                .spawnParticle(player.worldObj, "reddust", tx, vortexY, tz, 1.0D, 0.0D, 0.0D); // Red
-                        } else {
-                            com.greyhat.dark_grey.DarkGrey.proxy
-                                .spawnParticle(player.worldObj, "reddust", tx, vortexY, tz, 0.001D, 0.001D, 0.001D); // Black
-                        }
-
-                        // Physical particles starting from the enemy's body and moving towards player's waist
-                        double bodyY = target.posY + player.worldObj.rand.nextDouble() * target.height;
-                        double vyBody = targetY - bodyY;
-
-                        double dxSmokeBody = (player.worldObj.rand.nextDouble() - 0.5) * 0.3;
-                        double dzSmokeBody = (player.worldObj.rand.nextDouble() - 0.5) * 0.3;
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                            player.worldObj,
-                            "largesmoke",
-                            tx + dxSmokeBody,
-                            bodyY,
-                            tz + dzSmokeBody,
-                            vx * 0.1,
-                            vyBody * 0.1,
-                            vz * 0.1);
-
-                        double dxFlameBody = (player.worldObj.rand.nextDouble() - 0.5) * 0.3;
-                        double dzFlameBody = (player.worldObj.rand.nextDouble() - 0.5) * 0.3;
-                        com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                            player.worldObj,
-                            "flame",
-                            tx + dxFlameBody,
-                            bodyY,
-                            tz + dzFlameBody,
-                            vx * 0.05,
-                            vyBody * 0.05,
-                            vz * 0.05);
-                    }
-                }
-            }
-
-            if (!spawned) {
-                for (int i = 0; i < 6; i++) { // Increased ambient particles
-                    double angle = player.worldObj.rand.nextDouble() * Math.PI * 2;
-                    double radius = 1.0 + player.worldObj.rand.nextDouble() * 4.0;
-                    double x = player.posX + Math.cos(angle) * radius;
-                    double z = player.posZ + Math.sin(angle) * radius;
-
-                    double targetY = player.posY - 0.8; // Waist level
-                    double y = targetY + (radius * 0.15) + (player.worldObj.rand.nextDouble() - 0.5) * 0.2;
-
-                    double vx = player.posX - x;
-                    double vy = targetY - y;
-                    double vz = player.posZ - z;
-
-                    double dxSmoke = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    double dzSmoke = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        player.worldObj,
-                        "largesmoke",
-                        x + dxSmoke,
-                        y,
-                        z + dzSmoke,
-                        vx * 0.15,
-                        vy * 0.15,
-                        vz * 0.15);
-
-                    double dxFlame = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    double dzFlame = (player.worldObj.rand.nextDouble() - 0.5) * 0.5;
-                    com.greyhat.dark_grey.DarkGrey.proxy.spawnParticle(
-                        player.worldObj,
-                        "flame",
-                        x + dxFlame,
-                        y,
-                        z + dzFlame,
-                        vx * 0.15,
-                        vy * 0.15,
-                        vz * 0.15);
-
-                    if (player.worldObj.rand.nextBoolean()) {
-                        com.greyhat.dark_grey.DarkGrey.proxy
-                            .spawnParticle(player.worldObj, "reddust", x, y, z, 1.0D, 0.0D, 0.0D); // Red
-                    } else {
-                        com.greyhat.dark_grey.DarkGrey.proxy
-                            .spawnParticle(player.worldObj, "reddust", x, y, z, 0.001D, 0.001D, 0.001D); // Black
-                    }
-                }
-            }
-        }
 
         if (duration == chargeTicks) {
             if (!player.worldObj.isRemote) {
@@ -349,6 +214,9 @@ public class ComponentBeyondStar implements IRPGComponent, IOnHit, IOnRightClick
                     BeyondStarSatelliteManager.addSatellites(player, satsToAdd);
                 }
 
+                com.greyhat.dark_grey.network.WeaponBurstMessage.impact(player.worldObj,
+                    com.greyhat.dark_grey.network.WeaponBurstMessage.STAR,
+                    player.posX, player.boundingBox.minY + .06, player.posZ, detonationRadius);
                 player.worldObj.playSoundEffect(player.posX, player.posY, player.posZ, "mob.wither.shoot", 1.0F, 1.0F);
                 startCooldown(player);
             }
@@ -386,6 +254,8 @@ public class ComponentBeyondStar implements IRPGComponent, IOnHit, IOnRightClick
         tooltip.add(EnumChatFormatting.GRAY + "  每颗卫星伤害为武器攻击力的 25%");
         tooltip.add(EnumChatFormatting.GRAY + "  卫星存在期间，提升 2.5% 移动速度（最大叠加8次/20%）");
         tooltip.add(EnumChatFormatting.DARK_GRAY + "  最多存在 8 颗卫星");
+        tooltip.add(EnumChatFormatting.GRAY + "  首颗卫星生成后 60 秒内未发射，整组消散");
+        tooltip.add(EnumChatFormatting.DARK_GRAY + "  追加卫星不会重置计时");
 
         tooltip.add("");
         tooltip.add(EnumChatFormatting.YELLOW + "左键攻击：");

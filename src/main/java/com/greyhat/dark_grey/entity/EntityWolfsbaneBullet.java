@@ -1,7 +1,7 @@
 package com.greyhat.dark_grey.entity;
 
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.projectile.EntityThrowable;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
@@ -10,7 +10,7 @@ import net.minecraft.world.World;
 import com.greyhat.dark_grey.api.CombatTargeting;
 import com.greyhat.dark_grey.api.RPGDamageSources;
 
-public class EntityWolfsbaneBullet extends EntityThrowable {
+public class EntityWolfsbaneBullet extends GunProjectile {
 
     private float customDamage;
     private boolean isHeavyStrike;

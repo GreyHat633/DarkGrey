@@ -330,7 +330,7 @@ public class EntityMadokaArrow extends EntityThrowable {
                     if (this.isVolleyArrow()) {
                         MadokaVolleyDamageManager.queueHit(this, shooter, target, this.volleyId, this.customDamage);
                     } else {
-                        target.attackEntityFrom(RPGDamageSources.causeArrowDamage(this, shooter), this.customDamage);
+                        com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, RPGDamageSources.causeArrowDamage(this, shooter), this.customDamage);
                     }
                 }
             }

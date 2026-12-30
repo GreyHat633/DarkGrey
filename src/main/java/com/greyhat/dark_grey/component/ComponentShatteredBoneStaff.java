@@ -19,7 +19,11 @@ import com.greyhat.dark_grey.combat.ShatteredBoneStaffCastState;
 import com.greyhat.dark_grey.util.WeaponAttackPowerResolver;
 
 public class ComponentShatteredBoneStaff
-    implements IRPGComponent, IOnWeaponUsingTick, IOnPlayerStoppedUsing, IHasTooltip {
+    implements IRPGComponent, com.greyhat.dark_grey.api.capability.IOnRightClick, IOnWeaponUsingTick, IOnPlayerStoppedUsing, IHasTooltip {
+
+    public int visualChargeTicks() { return Math.max(1, chargeTicks); }
+    public double visualRadius() { return circleRadius; }
+    public int visualPulseTicks() { return Math.max(1, pulseIntervalTicks); }
 
     private int chargeTicks;
     private int maxCastTicks;
@@ -84,25 +88,16 @@ public class ComponentShatteredBoneStaff
     }
 
     @Override
+    public ItemStack onRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if (lockCasterPosition) ShatteredBoneStaffCastManager.lock(player, stack);
+        return stack;
+    }
+
+    @Override
     public void onUsingTick(ItemStack stack, EntityPlayer player, int count) {
         int itemInUseDuration = stack.getMaxItemUseDuration() - count;
 
-        if (player.worldObj.isRemote) {
-            // Client side: spawn charging particles
-            if (itemInUseDuration < chargeTicks) {
-                // Spawn particles gathering towards the player to indicate charging
-                double px = player.posX + (player.worldObj.rand.nextDouble() - 0.5) * 2.0;
-                double py = player.posY - player.yOffset + player.worldObj.rand.nextDouble() * 2.0;
-                double pz = player.posZ + (player.worldObj.rand.nextDouble() - 0.5) * 2.0;
-
-                // Use bone particles or magic particles
-                String particleName = player.worldObj.rand.nextBoolean() ? "iconcrack_352" : "witchMagic";
-                com.greyhat.dark_grey.DarkGrey.proxy
-                    .spawnParticle(player.worldObj, particleName, px, py, pz, 0, 0.1, 0);
-            }
-            return;
-        }
-
+        if (player.worldObj.isRemote) return;
         // Server side logic below
         // Start cast at chargeTicks
         if (itemInUseDuration == chargeTicks) {
@@ -152,6 +147,7 @@ public class ComponentShatteredBoneStaff
 
     @Override
     public void onPlayerStoppedUsing(ItemStack stack, World world, EntityPlayer player, int itemInUseCount) {
+        ShatteredBoneStaffCastManager.unlock(player);
         if (!world.isRemote) {
             if (ShatteredBoneStaffCastManager.INSTANCE.isCasting(player)) {
                 ShatteredBoneStaffCastManager.INSTANCE.endCast(player);
@@ -207,7 +203,7 @@ public class ComponentShatteredBoneStaff
                     .translateToLocalFormatted("tooltip.shattered_bone_staff.duration", maxCastTicks / 20.0f));
         tooltipLines.add(
             EnumChatFormatting.GRAY + "  "
-                + net.minecraft.util.StatCollector.translateToLocalFormatted("tooltip.shattered_bone_staff.root"));
+                + "蓄力和施法期间无法移动或跳跃，松开解除");
         tooltipLines.add(
             EnumChatFormatting.GRAY + "  "
                 + net.minecraft.util.StatCollector.translateToLocalFormatted("tooltip.shattered_bone_staff.slow"));

@@ -38,7 +38,7 @@ final class FacetMesh {
     }
 
     static void push() {
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_CURRENT_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_CURRENT_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_COLOR_BUFFER_BIT|GL11.GL_POLYGON_BIT);
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glDisable(GL11.GL_CULL_FACE);
@@ -46,13 +46,15 @@ final class FacetMesh {
         GL11.glDepthMask(true);
     }
 
-    void draw() {
+    void draw() { draw(1); }
+
+    void draw(double alpha) {
         Tessellator t = Tessellator.instance;
         t.startDrawingQuads();
         t.setBrightness(0xF000F0);
         int j = 0;
         for (int i=0;i<faces;i++) {
-            t.setColorOpaque_I(colors[i]);
+            t.setColorRGBA_I(colors[i],(int)(255*Math.min(1,Math.max(0,alpha))));
             for (int k=0;k<4;k++,j+=3) t.addVertex(xyz[j],xyz[j+1],xyz[j+2]);
         }
         t.draw();

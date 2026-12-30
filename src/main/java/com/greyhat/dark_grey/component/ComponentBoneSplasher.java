@@ -184,7 +184,7 @@ public class ComponentBoneSplasher
 
         if (!world.isRemote) {
             // Consume 1 ammo
-            GunMagazineHelper.consumeAmmo(weaponStack, 1);
+            if(com.greyhat.dark_grey.combat.GunGear.spent(player,1)>0)GunMagazineHelper.consumeAmmo(weaponStack, 1);
             if (player instanceof EntityPlayerMP) {
                 ((EntityPlayerMP) player).inventoryContainer.detectAndSendChanges();
             }
@@ -205,7 +205,7 @@ public class ComponentBoneSplasher
                 player.posZ + this.range);
 
             List<EntityLivingBase> targets = world.getEntitiesWithinAABB(EntityLivingBase.class, aabb);
-            DamageSource ds = DamageSource.causePlayerDamage(player);
+            DamageSource ds = new net.minecraft.util.EntityDamageSource("grey_pellet",player).setProjectile();
 
             for (EntityLivingBase target : targets) {
                 if (target == player) continue;
@@ -241,7 +241,7 @@ public class ComponentBoneSplasher
                 if (hit) {
                     float damage = calculateDamage(effectiveDist);
                     // Do actual damage
-                    if (target.attackEntityFrom(ds, damage)) {
+                    if (com.greyhat.dark_grey.api.RPGDamageSources.dealDamageWithoutInvulnerability(target, ds, damage)) {
                         // Apply fracture
                         if (this.fractureStacks > 0) {
                             MarkApplyContext ctx = new MarkApplyContext.Builder().source(player)

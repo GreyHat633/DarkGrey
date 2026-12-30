@@ -86,6 +86,9 @@ public class BoneCrusherCombatHandler {
             MarkManager.apply(target, boneCrusher.getFractureMarkId(), context);
 
             if (boneCrusher.isShowThirdHitFeedback()) {
+                com.greyhat.dark_grey.network.WeaponBurstMessage.impact(target.worldObj,
+                    com.greyhat.dark_grey.network.WeaponBurstMessage.CRUSH,
+                    target.posX, target.boundingBox.minY + target.height * .55, target.posZ, .98);
                 target.worldObj
                     .playSoundEffect(target.posX, target.posY, target.posZ, "mob.zombie.woodbreak", 1.0F, 0.5F);
             }
